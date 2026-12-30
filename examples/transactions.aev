@@ -1,0 +1,13 @@
+// Persistent SQLite connection and deterministic scope cleanup.
+fn main() -> void {
+    let cx = sqlite_open(":memory:");
+    let created = sqlite_exec0(cx, "CREATE TABLE notes (message TEXT NOT NULL)");
+    sqlite_begin(cx);
+    let inserted = sqlite_exec(cx, "INSERT INTO notes VALUES (?)", "committed");
+    sqlite_commit(cx);
+    sqlite_begin(cx);
+    let discarded = sqlite_exec(cx, "INSERT INTO notes VALUES (?)", "rolled back");
+    sqlite_rollback(cx);
+    print(sqlite_scalar0(cx, "SELECT COUNT(*) FROM notes"));
+    print(sqlite_scalar(cx, "SELECT message FROM notes WHERE message = ?", "committed"));
+}

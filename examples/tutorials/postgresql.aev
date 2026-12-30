@@ -1,0 +1,4 @@
+// APP_PG_CONN is a libpq connection string. Never hard-code credentials.
+fn main() -> void {
+    print(db_scalar("postgres", env("APP_PG_CONN"), "SELECT $1::text", "Hello"));
+}

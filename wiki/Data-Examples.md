@@ -1,0 +1,313 @@
+# Arrays, numeric processing and files
+
+[Back to home](Home)
+
+Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows support remains pending native qualification. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
+
+### Array indexing and sorting
+
+Create four values, write through checked indexing, sort in place and reduce.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/tutorials/arrays.aev`
+
+```aevrix
+fn main() -> void {
+    let values = array_u64(4);
+    values[0] = 9;
+    values[1] = 2;
+    values[2] = 7;
+    values[3] = 4;
+    sort_u64(values);
+    print(values[0]);
+    print(values[3]);
+    print(sum_u64(values));
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/tutorials/arrays.aev
+aevc build examples/tutorials/arrays.aev -o build/arrays --release
+./build/arrays
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/tutorials/arrays.aev
+aevc build examples/tutorials/arrays.aev -o build/arrays.exe --release
+.\build\arrays.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+2
+9
+22
+```
+
+
+### Vector mathematics
+
+Compute the Euclidean norm of a vector and a power using f64 arithmetic.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/tutorials/numerical.aev`
+
+```aevrix
+fn main() -> void {
+    let a = array_f64(3);
+    a[0] = 3.0;
+    a[1] = 4.0;
+    a[2] = 12.0;
+    print(math_sqrt(dot_f64(a, a)));
+    print(math_pow(2.0, 3.0));
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/tutorials/numerical.aev
+aevc build examples/tutorials/numerical.aev -o build/numbers --release
+./build/numbers
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/tutorials/numerical.aev
+aevc build examples/tutorials/numerical.aev -o build/numbers.exe --release
+.\build\numbers.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+13
+8
+```
+
+
+### Parse structured JSON
+
+Validate JSON, extract a string and convert an array to typed floating-point values.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/tutorials/json.aev`
+
+```aevrix
+fn main() -> void {
+    let input = "{\"name\":\"Aevrix\",\"values\":[2,3,4]}";
+    if (json_valid(input)) {
+        print(json_string(json_get(input, "name")));
+        let numbers = json_f64_array(json_get(input, "values"));
+        print(sum_f64(numbers));
+    }
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/tutorials/json.aev
+aevc build examples/tutorials/json.aev -o build/json --release
+./build/json
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/tutorials/json.aev
+aevc build examples/tutorials/json.aev -o build/json.exe --release
+.\build\json.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+Aevrix
+9
+```
+
+
+### File input and output
+
+Writes then appends to the specified disposable file. The file is overwritten; use the build directory, not an existing data file.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/tutorials/files.aev`
+
+```aevrix
+fn main() -> void {
+    let path = arg(1);
+    write_file(path, "Aevrix");
+    file_append(path, " rocks!");
+    print(read_file(path));
+    print(file_size(path));
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/tutorials/files.aev
+aevc build examples/tutorials/files.aev -o build/files --release
+./build/files build/example-note.txt
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/tutorials/files.aev
+aevc build examples/tutorials/files.aev -o build/files.exe --release
+.\build\files.exe build/example-note.txt
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+Aevrix rocks!
+13
+```
+
+
+### Map across arrays with fused kernels
+
+Attach the kernel module using --kernels. The map performs XOR and multiplication on each pair of elements. Both source files are required.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/array_pipeline.aev`
+
+```aevrix
+fn main() -> u64 {
+    let a = array_u64(4);
+    let b = array_u64(4);
+    for (i in range(0, 4)) {
+        set_u64(a, i, i);
+        set_u64(b, i, 7);
+    }
+    let result = mix(a,b);
+    print_u64(get_u64(result, 0));
+    print_u64(get_u64(result, 3));
+    return 0;
+}
+```
+
+File: `examples/maps.aev`
+
+```aevrix
+kernel affine(x: f64[], scale: f64, shift: f64) -> f64[] {
+    return x * scale + shift;
+}
+kernel mix(x: u64[], y: u64[]) -> u64[] {
+    return (x ^ y) * 3;
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/array_pipeline.aev --kernels examples/maps.aev
+aevc build examples/array_pipeline.aev --kernels examples/maps.aev -o build/pipeline --release
+./build/pipeline
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/array_pipeline.aev --kernels examples/maps.aev
+aevc build examples/array_pipeline.aev --kernels examples/maps.aev -o build/pipeline.exe --release
+.\build\pipeline.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+21
+12
+```
+
+
+### Reduction and native kernel interop
+
+Call the moments kernel from a general program. For [1,2,3,4], sum + sum of squares is 40. Both source files are required.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/hybrid.aev`
+
+```aevrix
+fn main() -> void {
+    let data = array_u64(4);
+    set_u64(data, 0, 1);
+    set_u64(data, 1, 2);
+    set_u64(data, 2, 3);
+    set_u64(data, 3, 4);
+    print_u64(moments(data));
+}
+```
+
+File: `examples/analytics.aev`
+
+```aevrix
+// A masked SQL-style aggregate, computed in one pass.
+kernel filtered_revenue(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64 {
+    let revenue = price * quantity;
+    let match = region == wanted;
+    return sum(select(match, revenue, 0));
+}
+
+// Multiple reductions automatically share one traversal.
+kernel moments(data: u64[]) -> u64 {
+    return sum(data) + sum(data * data);
+}
+
+kernel count_large(data: u64[], threshold: u64) -> u64 {
+    return count(data > threshold);
+}
+
+kernel dot(left: f64[], right: f64[]) -> f64 {
+    return sum(left * right);
+}
+
+// Integer mixing: a general compute workload, not database-specific.
+kernel mix_hash(data: u64[]) -> u64 {
+    let a = data ^ (data >> 33);
+    let b = a * 18397679294719823053;
+    let c = b ^ (b >> 33);
+    let d = c * 14181476777654086739;
+    return sum(d ^ (d >> 33));
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/hybrid.aev --kernels examples/analytics.aev
+aevc build examples/hybrid.aev --kernels examples/analytics.aev -o build/aggregate --release
+./build/aggregate
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/hybrid.aev --kernels examples/analytics.aev
+aevc build examples/hybrid.aev --kernels examples/analytics.aev -o build/aggregate.exe --release
+.\build\aggregate.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+40
+```
+

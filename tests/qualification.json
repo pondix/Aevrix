@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "source_sha256": "40bb939d4bbd7263828d6aca0eef35c0829fb2e895cda59277119418e90a4c5c",
+  "platform": "linux-x86_64",
+  "recorded_utc": "2026-12-30T01:26:39.783320+00:00",
+  "core": "passed",
+  "documentation": "passed",
+  "sanitizers": {
+    "address_undefined": "passed",
+    "leak": "not_run"
+  },
+  "benchmarks": "passed",
+  "ci_run_id": "",
+  "ci_commit": "",
+  "compiler_host": "linux-x86_64",
+  "compiler_sha256": "637c88d2e9f356acce2ad8d60af98b39482a25d84f393cd9c19277c05743494f",
+  "test_count": 88,
+  "skipped_tests": 0,
+  "production_gate": "blocked",
+  "blockers": [
+    "target qualification missing: darwin-arm64",
+    "target qualification missing: darwin-x86_64",
+    "target qualification missing: linux-arm64",
+    "target qualification missing: win32-arm64",
+    "target qualification missing: win32-x86_64",
+    "live connector receipt missing: clickhouse",
+    "live connector receipt missing: mariadb",
+    "live connector receipt missing: mongodb",
+    "live connector receipt missing: mysql",
+    "live connector receipt missing: odbc",
+    "live connector receipt missing: oracle",
+    "live connector receipt missing: postgres",
+    "live connector receipt missing: redis",
+    "live connector receipt missing: sqlserver",
+    "LeakSanitizer result missing",
+    "human security, performance and release review missing"
+  ]
+}

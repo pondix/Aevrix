@@ -1,0 +1,4 @@
+fn main() -> void {
+    // This query assumes the DSN supports SELECT without FROM.
+    print(db_scalar("odbc", env("APP_ODBC"), "SELECT ?", "Hello"));
+}

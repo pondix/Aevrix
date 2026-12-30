@@ -1,0 +1,17 @@
+fn main() -> void {
+    print(str_upper(str_trim("  Aevrix  ")));
+    let data = array_u64(4);
+    data[0] = 9;
+    data[1] = 2;
+    data[2] = 7;
+    data[3] = 4;
+    sort_u64(data);
+    print(sum_u64(data));
+    print(math_sqrt(81.0));
+    let input = "{\"language\":\"Aevrix\",\"values\":[1,2.5,4]}";
+    print(json_string(json_get(input, "language")));
+    let v = json_f64_array(json_get(input, "values"));
+    print(dot_f64(v, v));
+    print(os_name());
+    print(arch_name());
+}

@@ -1,0 +1,21 @@
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama}
+    volumes:
+      - ollama-models:/root/.ollama
+    # Private Compose network. No host port required, no conflict with existing Ollama.
+  aevrix:
+    build: .
+    user: "${AEVRIX_UID:-1000}:${AEVRIX_GID:-1000}"
+    working_dir: /work
+    volumes:
+      - ./work:/work
+    environment:
+      AEVRIX_AI_PROVIDER: ollama
+      AEVRIX_AI_ENDPOINT: http://ollama:11434/api/chat
+      AEVRIX_AI_MODEL: ${AEVRIX_AI_MODEL:-}
+    depends_on:
+      - ollama
+    profiles: ["developer"]
+volumes:
+  ollama-models:

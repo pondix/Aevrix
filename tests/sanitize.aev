@@ -1,0 +1,39 @@
+fn make(n: u64) -> str { return concat("item:", to_str(n)); }
+fn main() -> void {
+    for (i in range(0,2000)) {
+        let a = array_u64(128);
+        a[1] = i;
+        let mapped = mix(a,a);
+        if(mapped[1]!=0){ print("unexpected"); }
+        var s = make(a[1]);
+        let alias = s;
+        s = concat(alias, ":done");
+        if (i == 42) { continue; }
+        if (length(s) == 0) { print("unexpected"); }
+    }
+    if (true) {
+        let db = sqlite_open(":memory:");
+        let create = sqlite_exec0(db, "CREATE TABLE t(v TEXT)");
+        sqlite_begin(db);
+        let insert = sqlite_exec(db, "INSERT INTO t VALUES (?)", "test");
+        let prepared = sqlite_prepare(db, "INSERT INTO t VALUES (?)");
+        for (i in range(0,100)) {
+            sqlite_bind_str(prepared, 1, make(i));
+            let changed = sqlite_execute(prepared);
+            sqlite_reset(prepared);
+        }
+        sqlite_rollback(db);
+        print(sqlite_scalar0(db, "SELECT COUNT(*) FROM t"));
+    }
+    if (true) {
+        let s = str_replace("a-b-a","a","xyz");
+        let j = json_quote(s);
+        let back = json_string(j);
+        if (back != "xyz-b-xyz") { print("unexpected"); }
+        let a = json_f64_array("[1.0,2.0,3.0]");
+        let b = clone_f64(a);
+        sort_f64(b);
+        if (dot_f64(a,b) != 14.0) { print("unexpected"); }
+    }
+    print(memory_live());
+}

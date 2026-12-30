@@ -1,0 +1,123 @@
+#pragma once
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <locale>
+#include <map>
+#include <memory>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+namespace av {
+namespace fs=std::filesystem;
+using S=std::string; using Lines=std::vector<S>;
+struct Error : std::runtime_error {using runtime_error::runtime_error;};
+inline void require(bool b,const S& s){if(!b)throw Error(s);}
+template<class T> bool one(const T& x,std::initializer_list<T> ys){return std::find(ys.begin(),ys.end(),x)!=ys.end();}
+inline bool is(const S& x,std::initializer_list<S> ys){return one(x,ys);}
+inline S num(size_t n){return std::to_string(n);}
+inline S join(const Lines& x,const S& sep){S s;for(size_t i=0;i<x.size();++i){if(i)s+=sep;s+=x[i];}return s;}
+inline void append(Lines& a,const Lines& b){a.insert(a.end(),b.begin(),b.end());}
+inline Lines indent(const Lines& a){Lines b;for(auto& x:a)b.push_back("    "+x);return b;}
+inline bool digit(char c){return c>='0'&&c<='9';}
+inline bool alpha(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
+inline bool ident(const S& s){return !s.empty()&&alpha(s[0])&&std::all_of(s.begin()+1,s.end(),[](char c){return alpha(c)||digit(c);});}
+inline bool utf8(const S& s){
+    for(size_t i=0;i<s.size();){unsigned c=(unsigned char)s[i++];if(c<0x80)continue;unsigned n,v,min;
+        if(c>=0xc2&&c<=0xdf){n=1;v=c&31;min=0x80;}else if(c>=0xe0&&c<=0xef){n=2;v=c&15;min=0x800;}else if(c>=0xf0&&c<=0xf4){n=3;v=c&7;min=0x10000;}else return false;
+        if(i+n>s.size())return false;for(unsigned j=0;j<n;++j){unsigned d=(unsigned char)s[i++];if((d&0xc0)!=0x80)return false;v=(v<<6)|(d&63);}if(v<min||v>0x10ffff||(v>=0xd800&&v<=0xdfff))return false;
+    }return true;
+}
+inline void utf8push(S& s,unsigned x){
+    require(x<=0x10ffff&&!(x>=0xd800&&x<=0xdfff),"invalid Unicode scalar");
+    if(x<128)s+=(char)x;else if(x<2048){s+=(char)(0xc0|(x>>6));s+=(char)(0x80|(x&63));}
+    else if(x<65536){s+=(char)(0xe0|(x>>12));s+=(char)(0x80|((x>>6)&63));s+=(char)(0x80|(x&63));}
+    else{s+=(char)(0xf0|(x>>18));s+=(char)(0x80|((x>>12)&63));s+=(char)(0x80|((x>>6)&63));s+=(char)(0x80|(x&63));}
+}
+inline S decode(const S& s){
+    require(s.size()>=2&&s.front()=='"'&&s.back()=='"',"invalid string literal");S r;size_t i=1;
+    auto hex4=[&](){unsigned v=0;require(i+4<=s.size()-1,"incomplete Unicode escape");for(int k=0;k<4;k++){char d=s[i++];int x=digit(d)?d-'0':d>='a'&&d<='f'?d-'a'+10:d>='A'&&d<='F'?d-'A'+10:-1;require(x>=0,"invalid Unicode escape");v=(v<<4)|unsigned(x);}return v;};
+    while(i<s.size()-1){char c=s[i++];if(c!='\\'){require((unsigned char)c>=32,"control character in string");r+=c;continue;}
+      require(i<s.size()-1,"incomplete escape");c=s[i++];switch(c){
+      case '"':case '\\':case '/':r+=c;break;case 'b':r+='\b';break;case 'f':r+='\f';break;case 'n':r+='\n';break;case 'r':r+='\r';break;case 't':r+='\t';break;
+      case 'u':{unsigned x=hex4();if(x>=0xd800&&x<=0xdbff){require(i+2<s.size()&&s[i]=='\\'&&s[i+1]=='u',"unpaired surrogate");i+=2;unsigned y=hex4();require(y>=0xdc00&&y<=0xdfff,"unpaired surrogate");x=0x10000+((x-0xd800)<<10)+(y-0xdc00);}utf8push(r,x);break;}default:throw Error("invalid string escape");}}
+    require(r.find('\0')==S::npos&&utf8(r),"invalid NUL or UTF-8 string");return r;
+}
+inline S cstr(const S& s){S r="\"";for(unsigned char c:s){r+='\\';r+=(char)('0'+((c>>6)&7));r+=(char)('0'+((c>>3)&7));r+=(char)('0'+(c&7));}return r+"\"";}
+inline S literal(const S& s,S& ty){
+    if(s.find_first_of(".eE")!=S::npos){ty="f64";double d;std::istringstream in(s);in.imbue(std::locale::classic());in>>d;require(bool(in)&&in.eof()&&std::isfinite(d),"nonfinite or invalid f64 literal");std::ostringstream o;o.imbue(std::locale::classic());o<<std::hexfloat<<d;return o.str();}
+    ty="u64";uint64_t x=0;auto r=std::from_chars(s.data(),s.data()+s.size(),x);require(r.ec==std::errc()&&r.ptr==s.data()+s.size(),"u64 literal out of range");return "UINT64_C("+std::to_string(x)+")";
+}
+struct Tok{S v,source;size_t line,col;};
+inline S location(const Tok& t){return t.source+":"+num(t.line)+":"+num(t.col)+": ";}
+constexpr size_t MAX_SOURCE=2*1024*1024,MAX_TOKENS=250000,MAX_C=16*1024*1024,MAX_EXPR=512000;
+inline std::vector<Tok> lex(const S& s,const S& source){
+    require(s.size()<=MAX_SOURCE,"source exceeds 2 MiB limit");require(utf8(s),"source is not valid UTF-8");
+    std::vector<Tok> out;size_t i=0,l=1,c=1;
+    auto advance=[&](){if(s[i++]=='\n'){l++;c=1;}else c++;};
+    while(i<s.size()){
+        char ch=s[i];if(ch==' '||ch=='\t'||ch=='\r'||ch=='\n'||ch=='\v'||ch=='\f'){advance();continue;}
+        if(ch=='#'||(ch=='/'&&i+1<s.size()&&s[i+1]=='/')){while(i<s.size()&&s[i]!='\n')advance();continue;}
+        size_t start=i,sl=l,sc=c;
+        if(alpha(ch)){advance();while(i<s.size()&&(alpha(s[i])||digit(s[i])))advance();}
+        else if(digit(ch)){while(i<s.size()&&digit(s[i]))advance();if(i+1<s.size()&&s[i]=='.'&&digit(s[i+1])){advance();while(i<s.size()&&digit(s[i]))advance();}
+           if(i<s.size()&&(s[i]=='e'||s[i]=='E')){size_t j=i+1;if(j<s.size()&&(s[j]=='+'||s[j]=='-'))j++;if(j<s.size()&&digit(s[j])){while(i<=j)advance();while(i<s.size()&&digit(s[i]))advance();}}}
+        else if(ch=='"'){advance();bool done=false;while(i<s.size()&&s[i]!='\n'){if(s[i]=='"'){advance();done=true;break;}if(s[i]=='\\'){advance();if(i==s.size()||s[i]=='\n')break;}advance();}require(done,source+":"+num(sl)+":"+num(sc)+": unterminated string");}
+        else if(i+1<s.size()&&is(s.substr(i,2),{"->","==","!=","<=",">=","&&","||","<<",">>"})){advance();advance();}
+        else if(S("(){}[]:;,=+*/<>!%&|^~-").find(ch)!=S::npos)advance();
+        else throw Error(source+":"+num(l)+":"+num(c)+": invalid character");
+        require(out.size()<MAX_TOKENS,"source exceeds token limit");out.push_back({s.substr(start,i-start),source,sl,sc});
+    }out.push_back({"<eof>",source,l,c});return out;
+}
+inline S read(const fs::path& p,size_t limit=MAX_SOURCE){
+    std::ifstream f(p,std::ios::binary);require(bool(f),"cannot read "+p.string());S data;char buf[8192];while(f){f.read(buf,sizeof buf);auto n=f.gcount();require(data.size()+size_t(n)<=limit,"file exceeds resource limit");data.append(buf,size_t(n));}require(f.eof(),"file read failed: "+p.string());return data;
+}
+inline void write(const fs::path& p,const S& s){std::ofstream f(p,std::ios::binary|std::ios::trunc);require(bool(f),"cannot write "+p.string());f.write(s.data(),std::streamsize(s.size()));f.close();require(bool(f),"write failed "+p.string());}
+struct Project{std::vector<Tok> tokens;std::set<fs::path> files;S kind;};
+inline Project load_project(fs::path entry){
+    entry=fs::canonical(entry);auto root=entry.parent_path();Project out;std::set<fs::path> active;size_t total=0;
+    std::function<void(fs::path)> visit=[&](fs::path p){
+        p=fs::canonical(p);auto rel=p.lexically_relative(root);require(!rel.empty()&&!rel.is_absolute()&&*rel.begin()!="..","import escapes project root: "+p.string());
+        require(!active.count(p),"import cycle: "+rel.generic_string());if(out.files.count(p))return;
+        require(active.size()<32&&out.files.size()<128,"import graph exceeds resource limit");
+        require(p.extension()==".aev"&&fs::is_regular_file(p),"expected existing .aev module: "+p.string());
+        auto data=read(p);require(total+data.size()<=MAX_SOURCE,"total project source exceeds 2 MiB");total+=data.size();active.insert(p);out.files.insert(p);
+        auto ts=lex(data,rel.generic_string());size_t i=0;
+        while(ts[i].v=="import"){
+            require(i+2<ts.size()&&ts[i+2].v==";",location(ts[i])+"expected import \"relative.aev\";");
+            S path=decode(ts[i+1].v);fs::path r=fs::u8path(path);
+            require(!path.empty()&&!r.is_absolute()&&!r.has_root_name()&&path.find('\\')==S::npos&&path.find(':')==S::npos&&r.extension()==".aev",location(ts[i])+"import must be a relative .aev path using /");
+            visit(p.parent_path()/r);i+=3;
+        }
+        if(ts[i].v!="<eof>"){S k=ts[i].v;require(is(k,{"fn","kernel"}),location(ts[i])+"expected fn or kernel");if(out.kind.empty())out.kind=k;require(out.kind==k,"project must contain one declaration kind: fn or kernel");
+            out.tokens.insert(out.tokens.end(),ts.begin()+i,ts.end()-1);require(out.tokens.size()<=MAX_TOKENS,"total project token limit exceeded");}
+        active.erase(p);
+    };visit(entry);require(!out.kind.empty(),"empty project");out.tokens.push_back({"<eof>",entry.filename().string(),1,1});return out;
+}
+inline const std::map<S,int> prec={{"||",1},{"&&",2},{"|",3},{"^",4},{"&",5},{"==",6},{"!=",6},{"<",7},{"<=",7},{">",7},{">=",7},{"<<",8},{">>",8},{"+",9},{"-",9},{"*",10},{"/",10},{"%",10}};
+inline int precedence(const S& s){auto i=prec.find(s);return i==prec.end()?0:i->second;}
+inline const std::map<S,S> types={{"u64","uint64_t"},{"i64","int64_t"},{"f64","double"},{"bool","bool"},{"str","av_str"},{"void","void"},{"u64s","av_u64s"},{"f64s","av_f64s"},{"sqlite","av_sqlite"},{"stmt","av_stmt"}};
+inline bool managed(const S& t){return is(t,{"str","u64s","f64s","sqlite","stmt"});}
+struct ParserBase{
+    const std::vector<Tok>& ts;size_t i=0,depth=0;
+    explicit ParserBase(const std::vector<Tok>& t):ts(t){}
+    const Tok& t()const{return ts.at(i);}
+    [[noreturn]] void fail(const S& s)const{throw Error(location(t())+s);}
+    Tok take(){if(t().v=="<eof>")fail("unexpected end of file");return ts[i++];}
+    bool accept(const S& s){if(t().v==s){take();return true;}return false;}
+    void expect(const S& s){if(!accept(s))fail("expected '"+s+"', got '"+t().v+"'");}
+    struct Guard{ParserBase& p;explicit Guard(ParserBase& q):p(q){if(++p.depth>256)p.fail("parser nesting exceeds limit");}~Guard(){--p.depth;}};
+};
+}

@@ -1,0 +1,23 @@
+fn main() -> u64 {
+    let db = sqlite_open(":memory:");
+    let created = sqlite_exec0(db, "CREATE TABLE items (id INTEGER, name TEXT, score REAL, note TEXT)");
+    sqlite_begin(db);
+    let insert = sqlite_prepare(db, "INSERT INTO items VALUES (?, ?, ?, ?)");
+    for (i in range(0, 1000)) {
+        sqlite_bind_u64(insert, 1, i);
+        sqlite_bind_str(insert, 2, concat("item-",to_str(i)));
+        sqlite_bind_f64(insert, 3, 1.5);
+        sqlite_bind_null(insert, 4);
+        let changed = sqlite_execute(insert);
+        sqlite_reset(insert);
+    }
+    sqlite_commit(db);
+    let rows = sqlite_prepare(db, "SELECT id, name, score, note FROM items ORDER BY id DESC LIMIT 1");
+    if (sqlite_step(rows)) {
+        print(sqlite_column_u64(rows, 0));
+        print(sqlite_column_str(rows, 1));
+        print(sqlite_column_f64(rows, 2));
+        print(sqlite_column_is_null(rows, 3));
+    }
+    return 0;
+}

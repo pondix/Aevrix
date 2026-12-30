@@ -1,0 +1,9 @@
+.git
+bin
+build
+prebuilt
+__pycache__
+**/__pycache__
+*.zip
+work
+tests/qualification*

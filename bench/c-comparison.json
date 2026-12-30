@@ -1,0 +1,88 @@
+{
+  "cpu_arch": "x86_64",
+  "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fPIC",
+    "-march=native",
+    "-pthread"
+  ],
+  "rows": 2000000,
+  "rounds": 11,
+  "results": {
+    "filtered_revenue": {
+      "median_ms": {
+        "Aevrix": 3.048643,
+        "Aevrix 4 workers": 2.120549,
+        "C 4 workers": 3.445766,
+        "C hand-fused": 3.630241,
+        "C materialized": 8.509773
+      },
+      "checksum": 618642440717
+    },
+    "moments": {
+      "median_ms": {
+        "Aevrix": 0.869268,
+        "Aevrix 4 workers": 2.164642,
+        "C 4 workers": 1.517362,
+        "C hand-fused": 0.866324,
+        "C separate": 1.388534
+      },
+      "checksum": 6663919929779638
+    },
+    "integer_mix": {
+      "median_ms": {
+        "Aevrix": 1.610638,
+        "Aevrix 4 workers": 1.839449,
+        "C 4 workers": 2.639688,
+        "C hand-fused": 1.981587
+      },
+      "checksum": 5777608429899774677
+    },
+    "dot_strict": {
+      "median_ms": {
+        "Aevrix strict": 3.106424,
+        "C strict": 2.025192
+      },
+      "checksum": 500394.7692345327
+    },
+    "dot_relaxed": {
+      "median_ms": {
+        "Aevrix relaxed": 1.251034,
+        "Aevrix relaxed 4 workers": 1.681242,
+        "C relaxed": 1.967275,
+        "C relaxed 4 workers": 1.526772
+      },
+      "checksum": 500394.76923450915,
+      "relative_tolerance": 1e-10
+    },
+    "array_map": {
+      "median_ms": {
+        "Aevrix": 2.950411,
+        "Aevrix 4 workers": 2.017253,
+        "C hand-fused": 3.318359,
+        "C 4 workers": 2.991476,
+        "C materialized": 9.395133
+      },
+      "checksum": [
+        177753,
+        111453,
+        74064
+      ],
+      "correctness": "all output elements verified before timing; three sampled elements checked per timed call"
+    }
+  },
+  "relaxed_flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fPIC",
+    "-march=native",
+    "-ffast-math",
+    "-pthread"
+  ],
+  "note": "Synthetic data; randomized order, median wall-clock; matching native backend flags within each workload; non-fused or single-thread C is not a language ceiling."
+}

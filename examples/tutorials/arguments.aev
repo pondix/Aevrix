@@ -1,0 +1,10 @@
+fn main() -> u64 {
+    if (argc() != 3) {
+        print("Usage: add NUMBER NUMBER");
+        return 2;
+    }
+    let left = parse_u64(arg(1));
+    let right = parse_u64(arg(2));
+    print(left + right);
+    return 0;
+}

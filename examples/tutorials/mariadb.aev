@@ -1,0 +1,4 @@
+// MariaDB uses the same AEVRIX_MYSQL_* settings as MySQL.
+fn main() -> void {
+    print(db_scalar("mariadb", env("APP_DB_NAME"), "SELECT ?", "Hello"));
+}

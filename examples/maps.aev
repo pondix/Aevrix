@@ -1,0 +1,6 @@
+kernel affine(x: f64[], scale: f64, shift: f64) -> f64[] {
+    return x * scale + shift;
+}
+kernel mix(x: u64[], y: u64[]) -> u64[] {
+    return (x ^ y) * 3;
+}

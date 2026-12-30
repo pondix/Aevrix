@@ -1,0 +1,28 @@
+// A masked SQL-style aggregate, computed in one pass.
+kernel filtered_revenue(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64 {
+    let revenue = price * quantity;
+    let match = region == wanted;
+    return sum(select(match, revenue, 0));
+}
+
+// Multiple reductions automatically share one traversal.
+kernel moments(data: u64[]) -> u64 {
+    return sum(data) + sum(data * data);
+}
+
+kernel count_large(data: u64[], threshold: u64) -> u64 {
+    return count(data > threshold);
+}
+
+kernel dot(left: f64[], right: f64[]) -> f64 {
+    return sum(left * right);
+}
+
+// Integer mixing: a general compute workload, not database-specific.
+kernel mix_hash(data: u64[]) -> u64 {
+    let a = data ^ (data >> 33);
+    let b = a * 18397679294719823053;
+    let c = b ^ (b >> 33);
+    let d = c * 14181476777654086739;
+    return sum(d ^ (d >> 33));
+}

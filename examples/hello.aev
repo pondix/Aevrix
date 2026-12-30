@@ -1,0 +1,17 @@
+fn factorial(n: u64) -> u64 {
+    if (n < 2) { return 1; }
+    else { return n * factorial(n - 1); }
+}
+
+fn main() -> u64 {
+    let n = 10;
+    print(concat("Factorial: ", to_str(factorial(n))));
+    let xs = array_u64(5);
+    var i = 0;
+    while (i < size_u64(xs)) {
+        set_u64(xs, i, i * i);
+        i = i + 1;
+    }
+    print_u64(get_u64(xs, 4));
+    return 0;
+}

@@ -1,0 +1,12 @@
+fn main() -> u64 {
+    let a = array_u64(4);
+    let b = array_u64(4);
+    for (i in range(0, 4)) {
+        set_u64(a, i, i);
+        set_u64(b, i, 7);
+    }
+    let result = mix(a,b);
+    print_u64(get_u64(result, 0));
+    print_u64(get_u64(result, 3));
+    return 0;
+}

@@ -1,0 +1,131 @@
+arch_name() -> str
+arg(u64) -> str
+argc() -> u64
+array_f64(u64) -> f64s
+array_u64(u64) -> u64s
+bit_clz(u64) -> u64
+bit_count(u64) -> u64
+bit_ctz(u64) -> u64
+clone_f64(f64s) -> f64s
+clone_u64(u64s) -> u64s
+concat(str, str) -> str
+cpu_count() -> u64
+cwd() -> str
+db_command(str, str, str) -> str
+db_exec(str, str, str, str) -> u64
+db_exec0(str, str, str) -> u64
+db_scalar(str, str, str, str) -> str
+db_scalar0(str, str, str) -> str
+dir_create(str) -> bool
+dir_exists(str) -> bool
+dot_f64(f64s, f64s) -> f64
+env(str) -> str
+f64_i64(f64) -> i64
+f64_str(f64) -> str
+f64_u64(f64) -> u64
+file_append(str, str) -> void
+file_exists(str) -> bool
+file_remove(str) -> bool
+file_size(str) -> u64
+fill_f64(f64s, f64) -> void
+fill_u64(u64s, u64) -> void
+finite(f64) -> bool
+get_f64(f64s, u64) -> f64
+get_u64(u64s, u64) -> u64
+http_get(str, str, u64) -> str
+http_post_json(str, str, str, u64) -> str
+i64_f64(i64) -> f64
+i64_str(i64) -> str
+json_f64_array(str) -> f64s
+json_get(str, str) -> str
+json_has(str, str) -> bool
+json_index(str, u64) -> str
+json_kind(str) -> str
+json_length(str) -> u64
+json_quote(str) -> str
+json_string(str) -> str
+json_valid(str) -> bool
+length(str) -> u64
+llm_chat(str, str, str, str, u64) -> str
+llm_embed(str, str, str, str, u64) -> f64s
+math_abs(f64) -> f64
+math_atan2(f64, f64) -> f64
+math_ceil(f64) -> f64
+math_cos(f64) -> f64
+math_exp(f64) -> f64
+math_floor(f64) -> f64
+math_log(f64) -> f64
+math_pi() -> f64
+math_pow(f64, f64) -> f64
+math_round(f64) -> f64
+math_sin(f64) -> f64
+math_sqrt(f64) -> f64
+math_tan(f64) -> f64
+memory_live() -> u64
+memory_peak() -> u64
+monotonic_ns() -> u64
+ollama_chat(str, str, str, u64) -> str
+ollama_embed(str, str, str, u64) -> f64s
+os_name() -> str
+parse_f64(str) -> f64
+parse_i64(str) -> i64
+parse_u64(str) -> u64
+path_join(str, str) -> str
+print(str) -> void
+print_f64(f64) -> void
+print_i64(i64) -> void
+print_u64(u64) -> void
+read_file(str) -> str
+read_stdin(u64) -> str
+search_u64(u64s, u64) -> u64
+set_f64(f64s, u64, f64) -> void
+set_u64(u64s, u64, u64) -> void
+size_f64(f64s) -> u64
+size_u64(u64s) -> u64
+sleep_ms(u64) -> void
+slice_f64(f64s, u64, u64) -> f64s
+slice_u64(u64s, u64, u64) -> u64s
+sort_f64(f64s) -> void
+sort_u64(u64s) -> void
+sqlite_begin(sqlite) -> void
+sqlite_bind_f64(stmt, u64, f64) -> void
+sqlite_bind_i64(stmt, u64, i64) -> void
+sqlite_bind_null(stmt, u64) -> void
+sqlite_bind_str(stmt, u64, str) -> void
+sqlite_bind_u64(stmt, u64, u64) -> void
+sqlite_column_count(stmt) -> u64
+sqlite_column_f64(stmt, u64) -> f64
+sqlite_column_i64(stmt, u64) -> i64
+sqlite_column_is_null(stmt, u64) -> bool
+sqlite_column_str(stmt, u64) -> str
+sqlite_column_u64(stmt, u64) -> u64
+sqlite_commit(sqlite) -> void
+sqlite_exec(sqlite, str, str) -> u64
+sqlite_exec0(sqlite, str) -> u64
+sqlite_execute(stmt) -> u64
+sqlite_open(str) -> sqlite
+sqlite_prepare(sqlite, str) -> stmt
+sqlite_reset(stmt) -> void
+sqlite_rollback(sqlite) -> void
+sqlite_scalar(sqlite, str, str) -> str
+sqlite_scalar0(sqlite, str) -> str
+sqlite_step(stmt) -> bool
+str_contains(str, str) -> bool
+str_ends(str, str) -> bool
+str_find(str, str) -> u64
+str_lower(str) -> str
+str_repeat(str, u64) -> str
+str_replace(str, str, str) -> str
+str_slice(str, u64, u64) -> str
+str_starts(str, str) -> bool
+str_trim(str) -> str
+str_upper(str) -> str
+sum_f64(f64s) -> f64
+sum_u64(u64s) -> u64
+to_i64(u64) -> i64
+to_str(u64) -> str
+to_u64(i64) -> u64
+u64_f64(u64) -> f64
+unix_ms() -> u64
+write(str) -> void
+write_file(str, str) -> void

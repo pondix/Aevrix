@@ -1,0 +1,2 @@
+1.0.0 GA candidate
+NOT GA. Await real target evidence and human approval.

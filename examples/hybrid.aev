@@ -1,0 +1,8 @@
+fn main() -> void {
+    let data = array_u64(4);
+    set_u64(data, 0, 1);
+    set_u64(data, 1, 2);
+    set_u64(data, 2, 3);
+    set_u64(data, 3, 4);
+    print_u64(moments(data));
+}

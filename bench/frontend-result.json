@@ -1,0 +1,36 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "rounds": 25,
+  "method": "Historical RC3 frontend result. Fresh process per invocation; randomized order; check-only command includes process startup, parsing, type checking and C generation, not external C optimizer/linker. Both validated output.",
+  "results": {
+    "examples/project/main.aev": {
+      "median_ms": {
+        "Native compiler": 4.845329,
+        "Python reference": 120.426338
+      },
+      "speedup": 24.854
+    },
+    "examples/analytics.aev": {
+      "median_ms": {
+        "Native compiler": 5.796748,
+        "Python reference": 124.610682
+      },
+      "speedup": 21.497
+    },
+    "examples/maps.aev": {
+      "median_ms": {
+        "Native compiler": 5.392912,
+        "Python reference": 127.996297
+      },
+      "speedup": 23.734
+    },
+    "examples/stdlib.aev": {
+      "median_ms": {
+        "Native compiler": 6.569302,
+        "Python reference": 141.742341
+      },
+      "speedup": 21.576
+    }
+  },
+  "release": "1.0.0-rc.3"
+}

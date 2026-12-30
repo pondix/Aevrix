@@ -1,0 +1,4 @@
+// Supply a database name and native MySQL credentials through the environment.
+fn main() -> void {
+    print(db_scalar("mysql", env("APP_DB_NAME"), "SELECT ?", "Hello"));
+}

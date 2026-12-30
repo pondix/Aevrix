@@ -1,0 +1,8 @@
+fn main() -> void {
+    let a = array_f64(3);
+    a[0] = 3.0;
+    a[1] = 4.0;
+    a[2] = 12.0;
+    print(math_sqrt(dot_f64(a, a)));
+    print(math_pow(2.0, 3.0));
+}

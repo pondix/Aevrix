@@ -1,0 +1,6 @@
+# Optional; install only the drivers you actually use.
+pyodbc
+oracledb
+clickhouse-connect
+pymongo
+redis

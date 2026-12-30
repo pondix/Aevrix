@@ -1,0 +1,9 @@
+// Run with a path to a persistent SQLite database as argument 1.
+fn main() -> u64 {
+    let path = arg(1);
+    let affected = db_exec0("sqlite", path, "CREATE TABLE IF NOT EXISTS notes (message TEXT NOT NULL)");
+    let inserted = db_exec("sqlite", path, "INSERT INTO notes(message) VALUES (?)", "Hello from Aevrix");
+    print_u64(inserted);
+    print(db_scalar("sqlite", path, "SELECT message FROM notes WHERE message = ? LIMIT 1", "Hello from Aevrix"));
+    return 0;
+}

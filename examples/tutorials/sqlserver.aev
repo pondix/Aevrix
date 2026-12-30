@@ -1,0 +1,3 @@
+fn main() -> void {
+    print(db_scalar("sqlserver", env("APP_ODBC"), "SELECT ?", "Hello"));
+}

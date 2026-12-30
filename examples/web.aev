@@ -1,0 +1,11 @@
+// CGI-compatible native web application.
+fn main() -> void {
+    let path = env("PATH_INFO");
+    if (path == "/health") {
+        write("Status: 200 OK\r\nContent-Type: application/json\r\n\r\n");
+        print("{\"status\":\"ok\"}");
+    } else {
+        write("Status: 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n");
+        print("Hello from Aevrix");
+    }
+}

@@ -1,0 +1,313 @@
+name: Aevrix native release qualification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      approve_release:
+        description: "I completed security, performance and release review of this exact source"
+        type: boolean
+        default: false
+      reviewed_digest:
+        description: "Exact source_sha256 from a reviewed qualification run"
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  posix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: linux-x86_64, host: linux-x86_64, benchmark: '--benchmark --leak-check'}
+          - {os: ubuntu-24.04-arm, target: linux-arm64, host: linux-arm64, benchmark: '--portable-benchmark'}
+          - {os: macos-15-intel, target: darwin-x86_64, host: macos-x86_64, benchmark: '--benchmark'}
+          - {os: macos-15, target: darwin-arm64, host: macos-arm64, benchmark: '--portable-benchmark'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-0 libcurl4 ca-certificates
+      - run: |
+          sh install.sh
+          test "$(./aevc --host)" = "${{ matrix.host }}"
+          sh smoke.sh
+          python examples/check_examples.py
+          python qualify.py ${{ matrix.benchmark }} --report build/qualification.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualification-${{ matrix.target }}
+          path: build/qualification*
+      - if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-aevc-${{ matrix.target }}
+          path: bin/aevc
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, target: win32-x86_64, host: windows-x86_64, msystem: UCRT64, prefix: /ucrt64, packages: 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-sqlite3 mingw-w64-ucrt-x86_64-curl', cc: gcc, cxx: g++, benchmark: '--benchmark'}
+          - {os: windows-11-arm, target: win32-arm64, host: windows-arm64, msystem: CLANGARM64, prefix: /clangarm64, packages: 'mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-python mingw-w64-clang-aarch64-sqlite3 mingw-w64-clang-aarch64-curl', cc: clang, cxx: clang++, benchmark: '--portable-benchmark'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: ${{ matrix.packages }}
+      - shell: msys2 {0}
+        run: |
+          set -eu
+          export AEVRIX_SQLITE_LIBRARY="$(cygpath -w "$(find '${{ matrix.prefix }}/bin' -iname '*sqlite*.dll' -print -quit)")"
+          export AEVRIX_CURL_LIBRARY="$(cygpath -w "$(find '${{ matrix.prefix }}/bin' -iname 'libcurl*.dll' -print -quit)")"
+          test -f "$(cygpath -u "$AEVRIX_SQLITE_LIBRARY")"
+          test -f "$(cygpath -u "$AEVRIX_CURL_LIBRARY")"
+          MSYS2_ARG_CONV_EXCL='*' cmd.exe /c install.cmd
+          test "$(bin/aevc.exe --host | tr -d '\r')" = '${{ matrix.host }}'
+          MSYS2_ARG_CONV_EXCL='*' cmd.exe /c smoke.cmd
+          python examples/check_examples.py
+          python qualify.py --skip-sanitizers ${{ matrix.benchmark }} --report build/qualification.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualification-${{ matrix.target }}
+          path: build/qualification*
+      - if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-aevc-${{ matrix.target }}
+          path: bin/aevc.exe
+  live-native-connectors:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aevrix_test
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: aevrix_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aevrix_test"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: local_ci_root
+          MYSQL_USER: aevrix_test
+          MYSQL_PASSWORD: local_ci_only
+          MYSQL_DATABASE: aevrix_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -plocal_ci_root"
+          --health-interval 10s --health-timeout 5s --health-retries 15
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: local_ci_root
+          MARIADB_USER: aevrix_test
+          MARIADB_PASSWORD: local_ci_only
+          MARIADB_DATABASE: aevrix_test
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd "mariadb-admin ping -h localhost -plocal_ci_root"
+          --health-interval 10s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y build-essential libpq5 libmariadb3 libsqlite3-0
+      - run: python integration/run.py --require postgres mysql mariadb --json build/database-evidence.json
+        env:
+          AEVRIX_IT_POSTGRES_DSN: host=127.0.0.1 port=5432 dbname=aevrix_test user=aevrix_test password=local_ci_only connect_timeout=5
+          AEVRIX_IT_MYSQL_DATABASE: aevrix_test
+          AEVRIX_IT_MYSQL_HOST: 127.0.0.1
+          AEVRIX_IT_MYSQL_PORT: '3306'
+          AEVRIX_IT_MYSQL_USER: aevrix_test
+          AEVRIX_IT_MYSQL_PASSWORD: local_ci_only
+          AEVRIX_IT_MARIADB_DATABASE: aevrix_test
+          AEVRIX_IT_MARIADB_HOST: 127.0.0.1
+          AEVRIX_IT_MARIADB_PORT: '3307'
+          AEVRIX_IT_MARIADB_USER: aevrix_test
+          AEVRIX_IT_MARIADB_PASSWORD: local_ci_only
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-native-evidence
+          path: build/database-evidence.json
+
+  live-extra-connectors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.8
+        env:
+          CLICKHOUSE_DB: aevrix_test
+          CLICKHOUSE_USER: aevrix_test
+          CLICKHOUSE_PASSWORD: local_ci_only
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+        ports: ["8123:8123"]
+        options: >-
+          --health-cmd "clickhouse-client --user aevrix_test --password local_ci_only --query 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 20
+      mongo:
+        image: mongo:8.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' "
+          --health-interval 10s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7.4
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install clickhouse-connect pymongo redis
+      - run: python integration/run.py --require clickhouse mongodb redis --json build/database-extra-evidence.json
+        env:
+          AEVRIX_IT_CLICKHOUSE_URL: http://aevrix_test:local_ci_only@127.0.0.1:8123/aevrix_test
+          AEVRIX_IT_MONGO_URI: mongodb://127.0.0.1:27017/aevrix_test
+          AEVRIX_IT_REDIS_URL: redis://127.0.0.1:6379/0
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-extra-evidence
+          path: build/database-extra-evidence.json
+  live-sqlserver-odbc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: 'AevrixCi_Only!2026'
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'AevrixCi_Only!2026' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 15s --health-timeout 10s --health-retries 30
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aevrix_test
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: aevrix_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aevrix_test"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          curl -fsSLo "$RUNNER_TEMP/packages-microsoft-prod.deb" https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb
+          sudo dpkg -i "$RUNNER_TEMP/packages-microsoft-prod.deb"
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 odbc-postgresql unixodbc-dev
+          python -m pip install pyodbc
+      - run: python integration/run.py --require sqlserver odbc --json build/database-odbc-evidence.json
+        env:
+          AEVRIX_IT_SQLSERVER_ODBC: 'DRIVER={ODBC Driver 18 for SQL Server};SERVER=127.0.0.1,1433;UID=sa;PWD=AevrixCi_Only!2026;DATABASE=master;Encrypt=yes;TrustServerCertificate=yes'
+          AEVRIX_IT_GENERIC_ODBC: 'DRIVER={PostgreSQL Unicode};Server=127.0.0.1;Port=5432;Database=aevrix_test;Uid=aevrix_test;Pwd=local_ci_only'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-odbc-evidence
+          path: build/database-odbc-evidence.json
+  live-oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: 'AevrixCiOnly2026'
+          APP_USER: aevrix_test
+          APP_USER_PASSWORD: local_ci_only
+        ports: ["1521:1521"]
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 15s --health-timeout 10s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install oracledb
+      - run: python integration/run.py --require oracle --json build/database-oracle-evidence.json
+        env:
+          AEVRIX_IT_ORACLE_DSN: 127.0.0.1:1521/FREEPDB1
+          AEVRIX_ORACLE_USER: aevrix_test
+          AEVRIX_ORACLE_PASSWORD: local_ci_only
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-oracle-evidence
+          path: build/database-oracle-evidence.json
+  docker-live-ai:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python release/docker_smoke.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-ai-evidence
+          path: build/docker-ai-evidence.json
+  promote:
+    if: github.event_name == 'workflow_dispatch' && inputs.approve_release
+    needs: [posix, windows, live-native-connectors, live-extra-connectors, live-sqlserver-odbc, live-oracle, docker-live-ai]
+    runs-on: ubuntu-24.04
+    # Configure required reviewers on this repository environment before publishing.
+    environment: release-approval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          path: build/evidence
+      - name: Record actual dispatch approval
+        env:
+          REVIEWED_SHA: ${{ inputs.reviewed_digest }}
+          REVIEWER: ${{ github.actor }}
+        run: |
+          python release/review_receipt.py --output build/review.json
+      - name: Verify and package approved release
+        run: python release/pack.py --promote --evidence-dir build/evidence --review build/review.json --run-id "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" --output-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aevrix-1.0.0
+          path: dist/Aevrix-1.0.0.zip
+          if-no-files-found: error

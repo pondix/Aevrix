@@ -1,0 +1,7 @@
+fn main() -> void {
+    let path = arg(1);
+    write_file(path, "Aevrix");
+    file_append(path, " rocks!");
+    print(read_file(path));
+    print(file_size(path));
+}

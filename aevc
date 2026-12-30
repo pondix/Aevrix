@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+EXE="$ROOT/bin/aevc"
+case "$(uname -s):$(uname -m)" in
+  Linux:x86_64|Linux:amd64) HOST=linux-x86_64;;
+  Linux:arm64|Linux:aarch64) HOST=linux-arm64;;
+  Darwin:x86_64) HOST=macos-x86_64;;
+  Darwin:arm64|Darwin:aarch64) HOST=macos-arm64;;
+  *) HOST="";;
+esac
+actual=""
+if [ -x "$EXE" ]; then actual=$("$EXE" --host 2>/dev/null || true); fi
+if [ -z "$actual" ] || { [ -n "$HOST" ] && [ "$actual" != "$HOST" ]; } || ! "$EXE" --version 2>/dev/null | grep -qxF '1.0.0 (native C++ frontend; performance revision 2)'; then
+    sh "$ROOT/install.sh" >&2
+fi
+exec "$EXE" "$@"
