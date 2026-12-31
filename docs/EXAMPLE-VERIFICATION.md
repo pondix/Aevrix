@@ -1,15 +1,22 @@
 # Tutorial verification
 
-Linux x86_64 performance revision 2: all 27 examples compiled, 15 local execution outputs passed, 12 external-service tutorials compiled only.
+Linux x86_64 language revision 5: 34 examples compiled; 22 local execution outputs passed; 12 external-service tutorials compiled.
 
-Source digest: `40bb939d4bbd7263828d6aca0eef35c0829fb2e895cda59277119418e90a4c5c`.
+Source digest: `3316aa54276853d3f931e99708708d3c7007ce802980b5dea3a134cd2d7f20cb`.
 
 ```text
 hello: compiled and output verified
 functions: compiled and output verified
+modern: compiled and output verified
+interactive: compiled and output verified
+records: compiled and output verified
+generics: compiled and output verified
+results: compiled and output verified
+tasks: compiled and output verified
 add: compiled and output verified
 project: compiled and output verified
 arrays: compiled and output verified
+dictionaries: compiled and output verified
 numbers: compiled and output verified
 json: compiled and output verified
 files: compiled and output verified
@@ -32,5 +39,5 @@ web: compiled and output verified
 chat: compiled; external service not run
 compatible: compiled; external service not run
 embeddings: compiled; external service not run
-27 compiled; 15 local execution outputs passed; 12 external-service tutorials compile-only.
+34 compiled; 22 local execution outputs passed; 12 external-service tutorials compile-only.
 ```

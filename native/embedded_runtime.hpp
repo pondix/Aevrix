@@ -6,12 +6,19 @@ inline constexpr const char* av_runtime_h = R"AEVRIX_SRC(#ifndef AV_RUNTIME_H
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+#include <setjmp.h>
 typedef struct av_block av_block;
 typedef struct av_sqlite_session *av_sqlite;
 typedef struct av_sqlite_statement *av_stmt;
 typedef struct { const char *data; av_block *owner; } av_str;
 typedef struct { uint64_t *data; size_t len; } av_u64s;
 typedef struct { double *data; size_t len; } av_f64s;
+typedef struct av_dictionary *av_dict;
+typedef struct { bool ok; uint64_t value; } av_parse_u64_result;
+typedef struct { bool ok; int64_t value; } av_parse_i64_result;
+av_parse_u64_result av_try_parse_u64(const char *s);
+av_parse_i64_result av_try_parse_i64(const char *s);
+bool av_is_cleaning(void);
 void av_init(int argc, char **argv);
 _Noreturn void av_fail(const char *msg);
 void *av_alloc(size_t size);
@@ -25,7 +32,12 @@ void av_scope_cleanup(av_block *mark,const void *keep);
 void av_enter(void);
 void av_leave(void);
 /* Native generated code can inline depth accounting without changing its limit. */
-extern uint64_t av_depth, av_depth_limit;
+#ifdef AV_ENABLE_TASKS
+extern _Thread_local uint64_t av_depth;
+#else
+extern uint64_t av_depth;
+#endif
+extern uint64_t av_depth_limit;
 static inline void av_fast_enter(void) {
     if(av_depth>=av_depth_limit) av_fail("call depth limit exceeded");
     ++av_depth;
@@ -34,6 +46,32 @@ static inline void av_fast_leave(void) {
     if(!av_depth) av_fail("invalid call depth");
     --av_depth;
 }
+// Only scalar compute tasks can enter this worker-local error scope.
+void av_task_error_scope(jmp_buf *handler,const char **message);
+typedef union { uint64_t u64; int64_t i64; double f64; bool boolean; } av_task_value;
+typedef av_task_value (*av_task_entry)(const av_task_value *);
+typedef struct av_task_handle *av_task;
+av_task av_spawn(av_task_entry entry,const av_task_value *args,size_t count);
+typedef struct { bool ok; uint64_t value; } av_task_result_u64;
+static inline av_task av_retain_task_u64(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_u64(av_task t) { av_drop(av_owner(t)); }
+uint64_t av_await_u64(av_task t);
+av_task_result_u64 av_try_await_u64(av_task t);
+typedef struct { bool ok; int64_t value; } av_task_result_i64;
+static inline av_task av_retain_task_i64(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_i64(av_task t) { av_drop(av_owner(t)); }
+int64_t av_await_i64(av_task t);
+av_task_result_i64 av_try_await_i64(av_task t);
+typedef struct { bool ok; double value; } av_task_result_f64;
+static inline av_task av_retain_task_f64(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_f64(av_task t) { av_drop(av_owner(t)); }
+double av_await_f64(av_task t);
+av_task_result_f64 av_try_await_f64(av_task t);
+typedef struct { bool ok; bool value; } av_task_result_bool;
+static inline av_task av_retain_task_bool(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_bool(av_task t) { av_drop(av_owner(t)); }
+bool av_await_bool(av_task t);
+av_task_result_bool av_try_await_bool(av_task t);
 uint64_t av_memory_live(void);
 uint64_t av_memory_peak(void);
 static inline av_sqlite av_retain_sqlite(av_sqlite db) {av_hold(av_owner(db));return db;}
@@ -63,6 +101,39 @@ const char *av_sqlite_scalar0(av_sqlite db,const char *q);
 void av_sqlite_begin(av_sqlite db);
 void av_sqlite_commit(av_sqlite db);
 void av_sqlite_rollback(av_sqlite db);
+uint64_t av_dict_len(av_dict d);
+bool av_dict_has(av_dict d,const char *key);
+bool av_dict_remove(av_dict d,const char *key);
+static inline av_dict av_retain_dict_u64(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_u64(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_u64(void);
+void av_dict_put_u64(av_dict d,const char *key,uint64_t value);
+uint64_t av_dict_get_u64(av_dict d,const char *key);
+uint64_t av_dict_get_or_u64(av_dict d,const char *key,uint64_t fallback);
+static inline av_dict av_retain_dict_i64(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_i64(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_i64(void);
+void av_dict_put_i64(av_dict d,const char *key,int64_t value);
+int64_t av_dict_get_i64(av_dict d,const char *key);
+int64_t av_dict_get_or_i64(av_dict d,const char *key,int64_t fallback);
+static inline av_dict av_retain_dict_f64(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_f64(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_f64(void);
+void av_dict_put_f64(av_dict d,const char *key,double value);
+double av_dict_get_f64(av_dict d,const char *key);
+double av_dict_get_or_f64(av_dict d,const char *key,double fallback);
+static inline av_dict av_retain_dict_bool(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_bool(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_bool(void);
+void av_dict_put_bool(av_dict d,const char *key,bool value);
+bool av_dict_get_bool(av_dict d,const char *key);
+bool av_dict_get_or_bool(av_dict d,const char *key,bool fallback);
+static inline av_dict av_retain_dict_str(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_str(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_str(void);
+void av_dict_put_str(av_dict d,const char *key,const char * value);
+const char * av_dict_get_str(av_dict d,const char *key);
+const char * av_dict_get_or_str(av_dict d,const char *key,const char * fallback);
 static inline av_str av_borrow(const char *s) { return (av_str){s,NULL}; }
 static inline av_str av_take_str(const char *s) { return (av_str){s,av_owner(s)}; }
 static inline av_str av_retain_str(av_str s) { av_hold(s.owner); return s; }
@@ -87,6 +158,14 @@ static inline int64_t av_idiv(int64_t a,int64_t b) { if(!b||(a==INT64_MIN&&b==-1
 static inline int64_t av_imod(int64_t a,int64_t b) { if(!b||(a==INT64_MIN&&b==-1))av_fail("signed remainder invalid");return a%b; }
 void av_print_f64(double d);
 void av_write(const char *s);
+void av_write_u64(uint64_t u);
+void av_write_i64(int64_t i);
+void av_write_f64(double d);
+static inline void av_write_bool(bool b) { av_write(b?"true":"false"); }
+const char *av_input(const char *prompt);
+static inline const char *av_input0(void) { return av_input(""); }
+static inline void av_assert(bool ok,const char *msg) { if(!ok)av_fail(msg); }
+static inline void av_assert0(bool ok) { av_assert(ok,"assertion failed"); }
 const char *av_arg(uint64_t n);
 uint64_t av_argc(void);
 const char *av_env(const char *s);
@@ -225,7 +304,15 @@ struct av_block {
 static av_block *av_allocs;
 static size_t av_memory_used,av_peak;
 static size_t av_memory_limit=512u*1024u*1024u;
-uint64_t av_depth, av_depth_limit=1024;
+uint64_t av_depth_limit=1024;
+#ifdef AV_ENABLE_TASKS
+_Thread_local uint64_t av_depth;
+static _Thread_local jmp_buf *av_worker_handler;
+static _Thread_local const char **av_worker_message;
+void av_task_error_scope(jmp_buf *handler,const char **message){av_worker_handler=handler;av_worker_message=message;av_depth=0;}
+#else
+uint64_t av_depth;
+#endif
 av_block *av_owner(const void *p) {return p?((av_block *)p)-1:NULL;}
 static void av_free_block(av_block *b) {
     if(b->prev)b->prev->next=b->next;else av_allocs=b->next;
@@ -234,7 +321,9 @@ static void av_free_block(av_block *b) {
     if(b->finalize)b->finalize(b+1);
     free(b);
 }
-static void av_cleanup(void) { while(av_allocs)av_free_block(av_allocs); }
+static bool av_cleaning;
+bool av_is_cleaning(void){return av_cleaning;}
+static void av_cleanup(void) { av_cleaning=true;while(av_allocs)av_free_block(av_allocs); }
 void av_hold(av_block *b) { if(b){if(b->refs==SIZE_MAX)av_fail("reference count overflow");++b->refs;} }
 void av_drop(av_block *b) { if(b){if(!b->refs)av_fail("reference count underflow");if(--b->refs==0)av_free_block(b);} }
 void av_set_finalizer(void *p,av_finalizer fn) { av_owner(p)->finalize=fn; }
@@ -268,7 +357,11 @@ void av_init(int argc,char **argv) {
     const char *depth=getenv("AEVRIX_MAX_CALL_DEPTH");
     if(depth&&*depth){uint64_t n=av_parse_u64(depth);if(n<1||n>4096)av_fail("invalid call depth limit");av_depth_limit=n;}
 }
-_Noreturn void av_fail(const char *msg) { fprintf(stderr,"Aevrix runtime: %s\n",msg); exit(1); }
+_Noreturn void av_fail(const char *msg) {
+#ifdef AV_ENABLE_TASKS
+    if(av_worker_handler){*av_worker_message=msg;longjmp(*av_worker_handler,1);}
+#endif
+    fprintf(stderr,"Aevrix runtime: %s\n",msg); exit(1); }
 void *av_alloc(size_t size) {
     if(!size)size=1;
     if(size>SIZE_MAX-sizeof(av_block)||size+sizeof(av_block)>av_memory_limit-av_memory_used) av_fail("memory budget exceeded");
@@ -288,6 +381,23 @@ void av_print_i64(int64_t i) { if (printf("%" PRId64 "\n",i)<0) av_fail("stdout 
 void av_print_u64(uint64_t u) { if (printf("%" PRIu64 "\n",u)<0) av_fail("stdout write failed"); }
 void av_print_f64(double d) { if (printf("%.17g\n",d)<0) av_fail("stdout write failed"); }
 void av_write(const char *s) { if (fputs(s,stdout)==EOF) av_fail("stdout write failed"); }
+void av_write_u64(uint64_t u) { if (printf("%" PRIu64,u)<0) av_fail("stdout write failed"); }
+void av_write_i64(int64_t i) { if (printf("%" PRId64,i)<0) av_fail("stdout write failed"); }
+void av_write_f64(double d) { if (printf("%.17g",d)<0) av_fail("stdout write failed"); }
+const char *av_input(const char *prompt) {
+    av_write(prompt);if(fflush(stdout)==EOF)av_fail("stdout flush failed");
+    // Bounded line read: one physical line, stripping LF and optional CR.
+    // A CR counts towards the limit. No implicit truncation or NUL input.
+    char buf[65537];size_t n=0;int c;
+    while((c=fgetc(stdin))!=EOF&&c!='\n'){
+        if(c==0)av_fail("stdin contains NUL");
+        if(n==65536)av_fail("input line exceeds 65536 bytes");
+        buf[n++]=(char)c;
+    }
+    if(ferror(stdin))av_fail("stdin read failed");
+    if(c=='\n'&&n&&buf[n-1]=='\r')--n;
+    buf[n]=0;return av_copy(buf);
+}
 const char *av_arg(uint64_t n) { if (n >= (uint64_t)av_arg_count) av_fail("argument index out of bounds"); return av_arg_values[n]; }
 uint64_t av_argc(void) { return (uint64_t)av_arg_count; }
 const char *av_env(const char *s) { const char *v=getenv(s); return v?v:""; }
@@ -303,6 +413,19 @@ uint64_t av_parse_u64(const char *s) {
     uint64_t n=0;
     for (;*s;s++) { if (*s<'0'||*s>'9'||n>(UINT64_MAX-(unsigned)(*s-'0'))/10) av_fail("invalid u64"); n=n*10+(unsigned)(*s-'0'); }
     return n;
+}
+av_parse_u64_result av_try_parse_u64(const char *s){
+    if(!*s)return (av_parse_u64_result){false,0};
+    uint64_t n=0;for(;*s;s++){
+        if(*s<'0'||*s>'9'||n>(UINT64_MAX-(unsigned)(*s-'0'))/10)return (av_parse_u64_result){false,0};
+        n=n*10+(unsigned)(*s-'0');
+    }return (av_parse_u64_result){true,n};
+}
+av_parse_i64_result av_try_parse_i64(const char *s){
+    bool neg=*s=='-';if(neg||*s=='+')++s;
+    av_parse_u64_result r=av_try_parse_u64(s);uint64_t lim=neg?UINT64_C(9223372036854775808):INT64_MAX;
+    if(!r.ok||r.value>lim)return (av_parse_i64_result){false,0};
+    return (av_parse_i64_result){true,neg?(r.value==lim?INT64_MIN:-(int64_t)r.value):(int64_t)r.value};
 }
 uint64_t av_div(uint64_t a,uint64_t b) { return av_fast_div(a,b); }
 uint64_t av_mod(uint64_t a,uint64_t b) { return av_fast_mod(a,b); }
@@ -1145,5 +1268,156 @@ static av_f64s embed(const char *url,const char *token,const char *model,const c
 }
 av_f64s av_llm_embed(const char *url,const char *token,const char *model,const char *text,uint64_t ms){return embed(url,token,model,text,ms,false);}
 av_f64s av_ollama_embed(const char *url,const char *model,const char *text,uint64_t ms){return embed(url,"",model,text,ms,true);}
+)AEVRIX_SRC";
+inline constexpr const char* av_dict_c = R"AEVRIX_SRC(/* Typed string-keyed dictionaries, open addressing with bounded load.
+ * Slots and copied keys/strings are accounted in the managed memory budget. */
+#include "av_runtime.h"
+#include <stdlib.h>
+typedef union { uint64_t u64; int64_t i64; double f64; bool boolean; char *str; } av_dict_value;
+typedef struct { uint64_t hash; char *key; av_dict_value value; unsigned state; } av_dict_slot;
+struct av_dictionary { size_t size,used,cap; unsigned kind; av_dict_slot *slots; };
+static uint64_t av_dict_hash(const char *s){
+    uint64_t h=UINT64_C(14695981039346656037);
+    for(;*s;s++){h^=(unsigned char)*s;h*=UINT64_C(1099511628211);}
+    // Final mix protects the low bits consumed by power-of-two indexing.
+    h^=h>>33;h*=UINT64_C(0xff51afd7ed558ccd);h^=h>>33;
+    return h;
+}
+static size_t dict_find(av_dict d,const char *key,uint64_t hash,bool *found){
+    size_t i=(size_t)hash&(d->cap-1),tomb=SIZE_MAX;
+    for(size_t n=0;n<d->cap;n++,i=(i+1)&(d->cap-1)){
+        av_dict_slot *s=&d->slots[i];
+        if(s->state==0){*found=false;return tomb==SIZE_MAX?i:tomb;}
+        if(s->state==2){if(tomb==SIZE_MAX)tomb=i;}
+        else if(s->hash==hash&&!strcmp(s->key,key)){*found=true;return i;}
+    }
+    if(tomb!=SIZE_MAX){*found=false;return tomb;}av_fail("dictionary invariant failed");
+}
+static void dict_cleanup(void *ptr){
+    av_dict d=ptr;
+    // At fatal/program exit the arena reclaims each child independently.
+    if(av_is_cleaning())return;
+    if(d->slots){for(size_t i=0;i<d->cap;i++)if(d->slots[i].state==1){
+        av_drop(av_owner(d->slots[i].key));if(d->kind==4)av_drop(av_owner(d->slots[i].value.str));
+    }av_drop(av_owner(d->slots));}
+}
+static av_dict dict_new(unsigned kind){
+    av_dict d=av_alloc(sizeof *d);d->kind=kind;av_set_finalizer(d,dict_cleanup);
+    d->cap=8;d->slots=av_alloc(d->cap*sizeof(av_dict_slot));return d;
+}
+static void dict_resize(av_dict d,size_t capacity){
+    if(capacity>SIZE_MAX/sizeof(av_dict_slot)||capacity>UINT64_C(16777216))av_fail("dictionary capacity limit exceeded");
+    av_dict_slot *old=d->slots;size_t oldcap=d->cap;
+    av_dict_slot *slots=av_alloc(capacity*sizeof(av_dict_slot));
+    d->slots=slots;d->cap=capacity;d->used=d->size;
+    for(size_t i=0;i<oldcap;i++)if(old[i].state==1){bool found;size_t ix=dict_find(d,old[i].key,old[i].hash,&found);d->slots[ix]=old[i];}
+    av_drop(av_owner(old));
+}
+static av_dict_slot *dict_put(av_dict d,const char *key){
+    uint64_t hash=av_dict_hash(key);bool found;size_t i=dict_find(d,key,hash,&found);if(found)return &d->slots[i];
+    if(d->used>=d->cap-d->cap/4){size_t cap=d->size>=d->cap/2?d->cap*2:d->cap;dict_resize(d,cap);i=dict_find(d,key,hash,&found);}
+    av_dict_slot *s=&d->slots[i];char *copy=av_copy(key);if(!s->state)++d->used;
+    s->state=1;s->hash=hash;s->key=copy;++d->size;return s;
+}
+static av_dict_slot *dict_get(av_dict d,const char *key){
+    bool found;size_t i=dict_find(d,key,av_dict_hash(key),&found);return found?&d->slots[i]:NULL;
+}
+uint64_t av_dict_len(av_dict d){return d->size;}
+bool av_dict_has(av_dict d,const char *key){return dict_get(d,key)!=NULL;}
+bool av_dict_remove(av_dict d,const char *key){
+    av_dict_slot *s=dict_get(d,key);if(!s)return false;
+    av_drop(av_owner(s->key));if(d->kind==4)av_drop(av_owner(s->value.str));
+    memset(s,0,sizeof *s);s->state=2;--d->size;return true;
+}
+#define DICT_NUM(NAME,TYPE,FIELD,KIND) \
+av_dict av_dict_##NAME(void){return dict_new(KIND);} \
+void av_dict_put_##NAME(av_dict d,const char *key,TYPE value){dict_put(d,key)->value.FIELD=value;} \
+TYPE av_dict_get_##NAME(av_dict d,const char *key){av_dict_slot *s=dict_get(d,key);if(!s)av_fail("dictionary key not found");return s->value.FIELD;} \
+TYPE av_dict_get_or_##NAME(av_dict d,const char *key,TYPE fallback){av_dict_slot *s=dict_get(d,key);return s?s->value.FIELD:fallback;}
+DICT_NUM(u64,uint64_t,u64,0)
+DICT_NUM(i64,int64_t,i64,1)
+DICT_NUM(f64,double,f64,2)
+DICT_NUM(bool,bool,boolean,3)
+av_dict av_dict_str(void){return dict_new(4);}
+void av_dict_put_str(av_dict d,const char *key,const char *value){
+    char *copy=av_copy(value);av_dict_slot *s=dict_put(d,key);
+    av_drop(av_owner(s->value.str));s->value.str=copy;
+}
+const char *av_dict_get_str(av_dict d,const char *key){av_dict_slot *s=dict_get(d,key);if(!s)av_fail("dictionary key not found");return av_copy(s->value.str);}
+const char *av_dict_get_or_str(av_dict d,const char *key,const char *fallback){av_dict_slot *s=dict_get(d,key);return av_copy(s?s->value.str:fallback);}
+)AEVRIX_SRC";
+inline constexpr const char* av_task_c = R"AEVRIX_SRC(/* Native bounded compute tasks. Workers may only execute compiler-validated
+ * scalar task code. They never access the managed allocator, I/O or DBs. */
+#include "av_runtime.h"
+#include <setjmp.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <process.h>
+#else
+#include <pthread.h>
+#endif
+struct av_task_handle {
+#ifdef _WIN32
+    HANDLE thread;
+#else
+    pthread_t thread;
+#endif
+    bool started,joined,ok;
+    av_task_entry entry;
+    av_task_value args[8],result;
+    const char *error;
+};
+static unsigned active_tasks;
+#ifdef _WIN32
+static unsigned __stdcall task_worker(void *p)
+#else
+static void *task_worker(void *p)
+#endif
+{
+    av_task t=p;jmp_buf handler;
+    // av_fail in the worker records a literal diagnostic and unwinds only this thread.
+    av_task_error_scope(&handler,&t->error);
+    if(setjmp(handler)==0){t->result=t->entry(t->args);t->ok=true;}
+    av_task_error_scope(NULL,NULL);
+#ifdef _WIN32
+    return 0;
+#else
+    return NULL;
+#endif
+}
+static void task_join(av_task t){
+    if(!t->started||t->joined)return;
+#ifdef _WIN32
+    if(WaitForSingleObject(t->thread,INFINITE)!=WAIT_OBJECT_0)av_fail("task join failed");
+    CloseHandle(t->thread);
+#else
+    if(pthread_join(t->thread,NULL))av_fail("task join failed");
+#endif
+    t->joined=true;--active_tasks;
+}
+static void task_cleanup(void *p){task_join((av_task)p);}
+av_task av_spawn(av_task_entry entry,const av_task_value *args,size_t count){
+    if(count>8)av_fail("task argument limit exceeded");
+    if(active_tasks>=32)av_fail("at most 32 unjoined compute tasks");
+    av_task t=av_alloc(sizeof *t);t->entry=entry;if(count)memcpy(t->args,args,count*sizeof *args);
+    av_set_finalizer(t,task_cleanup);
+#ifdef _WIN32
+    t->thread=(HANDLE)_beginthreadex(NULL,0,task_worker,t,0,NULL);if(!t->thread)av_fail("task creation failed");
+#else
+    if(pthread_create(&t->thread,NULL,task_worker,t))av_fail("task creation failed");
+#endif
+    t->started=true;++active_tasks;return t;
+}
+#define TASK_RESULT(NAME,TYPE,FIELD) \
+TYPE av_await_##NAME(av_task t){task_join(t);if(!t->ok)av_fail(t->error?t->error:"compute task failed");return t->result.FIELD;} \
+av_task_result_##NAME av_try_await_##NAME(av_task t){task_join(t);return (av_task_result_##NAME){t->ok,t->ok?t->result.FIELD:(TYPE)0};}
+TASK_RESULT(u64,uint64_t,u64)
+TASK_RESULT(i64,int64_t,i64)
+TASK_RESULT(f64,double,f64)
+TASK_RESULT(bool,bool,boolean)
 )AEVRIX_SRC";
 }

@@ -178,9 +178,7 @@ File: `examples/tutorials/mysql.aev`
 
 ```aevrix
 // Supply a database name and native MySQL credentials through the environment.
-fn main() -> void {
-    print(db_scalar("mysql", env("APP_DB_NAME"), "SELECT ?", "Hello"));
-}
+print(db_scalar("mysql", env("APP_DB_NAME"), "SELECT ?", "Hello"))
 ```
 
 **macOS / Linux**
@@ -216,9 +214,7 @@ File: `examples/tutorials/mariadb.aev`
 
 ```aevrix
 // MariaDB uses the same AEVRIX_MYSQL_* settings as MySQL.
-fn main() -> void {
-    print(db_scalar("mariadb", env("APP_DB_NAME"), "SELECT ?", "Hello"));
-}
+print(db_scalar("mariadb", env("APP_DB_NAME"), "SELECT ?", "Hello"))
 ```
 
 **macOS / Linux**
@@ -254,9 +250,7 @@ File: `examples/tutorials/postgresql.aev`
 
 ```aevrix
 // APP_PG_CONN is a libpq connection string. Never hard-code credentials.
-fn main() -> void {
-    print(db_scalar("postgres", env("APP_PG_CONN"), "SELECT $1::text", "Hello"));
-}
+print(db_scalar("postgres", env("APP_PG_CONN"), "SELECT $1::text", "Hello"))
 ```
 
 **macOS / Linux**
@@ -291,9 +285,7 @@ Install the optional database bridge and an appropriate OS ODBC driver. Set APP_
 File: `examples/tutorials/sqlserver.aev`
 
 ```aevrix
-fn main() -> void {
-    print(db_scalar("sqlserver", env("APP_ODBC"), "SELECT ?", "Hello"));
-}
+print(db_scalar("sqlserver", env("APP_ODBC"), "SELECT ?", "Hello"))
 ```
 
 **macOS / Linux**
@@ -328,10 +320,8 @@ Install the optional bridge and the correct ODBC driver, then set APP_ODBC. Adju
 File: `examples/tutorials/odbc.aev`
 
 ```aevrix
-fn main() -> void {
-    // This query assumes the DSN supports SELECT without FROM.
-    print(db_scalar("odbc", env("APP_ODBC"), "SELECT ?", "Hello"));
-}
+// This query assumes the DSN supports SELECT without FROM.
+print(db_scalar("odbc", env("APP_ODBC"), "SELECT ?", "Hello"))
 ```
 
 **macOS / Linux**
@@ -366,9 +356,7 @@ Install the optional bridge. Set APP_ORACLE_DSN and securely provide AEVRIX_ORAC
 File: `examples/tutorials/oracle.aev`
 
 ```aevrix
-fn main() -> void {
-    print(db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT :1 FROM dual", "Hello"));
-}
+print(db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT :1 FROM dual", "Hello"))
 ```
 
 **macOS / Linux**
@@ -403,9 +391,7 @@ Install the optional bridge. Set APP_CH_URL to the HTTP(S) URL of an isolated Cl
 File: `examples/tutorials/clickhouse.aev`
 
 ```aevrix
-fn main() -> void {
-    print(db_scalar("clickhouse", env("APP_CH_URL"), "SELECT {p:String}", "Hello"));
-}
+print(db_scalar("clickhouse", env("APP_CH_URL"), "SELECT {p:String}", "Hello"))
 ```
 
 **macOS / Linux**
@@ -440,9 +426,7 @@ Install the optional bridge. Set APP_MONGO_URI to an authorized MongoDB URI with
 File: `examples/tutorials/mongodb.aev`
 
 ```aevrix
-fn main() -> void {
-    print(db_command("mongodb", env("APP_MONGO_URI"), "{\"ping\":1}"));
-}
+print(db_command("mongodb", env("APP_MONGO_URI"), "{\"ping\":1}"))
 ```
 
 **macOS / Linux**
@@ -477,9 +461,7 @@ Install the optional bridge. Set APP_REDIS_URL to an authorized Redis URL; use t
 File: `examples/tutorials/redis.aev`
 
 ```aevrix
-fn main() -> void {
-    print(db_command("redis", env("APP_REDIS_URL"), "[\"PING\"]"));
-}
+print(db_command("redis", env("APP_REDIS_URL"), "[\"PING\"]"))
 ```
 
 **macOS / Linux**

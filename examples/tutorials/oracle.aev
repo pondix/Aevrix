@@ -1,3 +1,1 @@
-fn main() -> void {
-    print(db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT :1 FROM dual", "Hello"));
-}
+print(db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT :1 FROM dual", "Hello"))

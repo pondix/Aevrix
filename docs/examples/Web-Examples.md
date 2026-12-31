@@ -23,10 +23,8 @@ File: `examples/tutorials/http.aev`
 
 ```aevrix
 // Pass the URL of a service you control, returning JSON with a status field.
-fn main() -> void {
-    let body = http_get(arg(1), "", 5000);
-    print(json_string(json_get(body, "status")));
-}
+let body = http_get(arg(1), "", 5000)
+print(json_string(json_get(body, "status")))
 ```
 
 **macOS / Linux**

@@ -1,12 +1,50 @@
 # Aevrix 1.0.0 — GA candidate
 
-**Not yet GA.** This performance revision adds selective runtime linking, checked inline integer operations, inline call-depth accounting and specialized in-place integer sorting. See tests/qualification.json for this source revision’s local qualification. The guarded promotion workflow requires all remaining native platform, live connector, Docker/AI, leak and human review evidence. See release/GA-RELEASE.md and tests/qualification.json.
+**Not yet GA.** The performance revisions retain selective runtime linking, checked inline integer operations, inline call-depth accounting and specialized in-place integer sorting. See tests/qualification.json for this source revision’s local qualification. The guarded promotion workflow requires all remaining native platform, live connector, Docker/AI, leak and human review evidence. See release/GA-RELEASE.md and tests/qualification.json.
 
 **Open-source, ahead-of-time compiled, general-purpose systems language.**
 
 Aevrix 1.0.0 (GA candidate) combines a small statically typed general language with optional data-parallel kernels. It generates native executables and C-compatible shared libraries using a C11 backend and GCC/Clang. There is only one edition; it is licensed under Apache-2.0.
 
 This is a production-targeted release candidate, not a qualified GA release. The supplied strict qualification gate is fail-closed when required external evidence is missing. See the [language reference](docs/LANGUAGE-REFERENCE.md) for complete syntax, commands, databases, benchmarks and deployment information.
+
+## Simple syntax, native speed
+
+```aevrix
+print("Hello, Aevrix!")
+```
+
+```aevrix
+let values = [10, 20, 30]
+var total = 0
+for value in values {
+    total += value
+}
+print("Total:", total)
+```
+
+Syntax revision 3 introduced top-level executable statements, optional semicolons, optional condition parentheses, array literals, direct array iteration, shorter range loops, string concatenation with +, else if, and optional void return annotations. Static typing, native code generation and checked runtime behavior are retained. The existing explicit syntax remains supported, and optimized kernels retain their existing syntax.
+
+Revision 4 adds compound assignments, signed integer literals, typed collection helpers, stepped ranges, multi-value printing, terminal input, assertions and native `aevc run`. The original explicit syntax remains valid.
+
+## Native application features — revision 5
+
+```aevrix
+struct Product { name: str, price: u64 }
+
+fn twice[T](x: T) -> T { return x + x }
+
+let item = Product("Notebook", 12)
+let prices = dict_u64()
+prices[item.name] = twice[u64](item.price)
+print(prices[item.name])
+```
+
+Revision 5 adds owned value-copy records, compile-time generic function specialization, typed string-key dictionaries, recoverable numeric parsing, bounded asynchronous native scalar tasks, and an offline native package manager (`aevc pkg`). See the [advanced language guide](docs/ADVANCED-LANGUAGE.md) for all syntax and limitations; the Python reference remains at revision 4.
+
+## Local checks and official release packaging
+
+Run `python3 qualify.py --benchmark` on your own machine. It reports only your local tests, documentation, sanitizers and C benchmarks. A passing local check is not a request to approve other platforms. Global release packaging readiness is a separate command: `python3 qualify.py --production --evidence-dir PATH`. The official same-run CI workflow and reviewed archive are required for GA promotion.
 
 ## Start here
 
@@ -23,6 +61,7 @@ sh install.sh
 export PATH="$PWD/bin:$PATH"
 aevc --version
 sh smoke.sh
+aevc run examples/tutorials/modern.aev --release
 aevc build examples/hello.aev -o hello --release
 ./hello
 ```
@@ -38,11 +77,11 @@ aevc build examples/hello.aev -o hello.exe --release
 .\hello.exe
 ```
 
-Read [the Markdown documentation](docs/LANGUAGE-REFERENCE.md) directly on GitHub. No login, network dependency, payment or account is required for local compilation. Install a C++17 and C11 toolchain for the one-time bootstrap; the current compiler uses an external GCC/Clang C11 backend to build apps. Python-based QA is optional. The release includes the original Python compiler as a reference only.
+Read [the Markdown documentation](docs/LANGUAGE-REFERENCE.md) directly on GitHub. No login, network dependency, payment or account is required for local compilation. Install a C++17 and C11 toolchain for the one-time bootstrap; the current compiler uses an external GCC/Clang C11 backend to build apps. Python-based QA is optional. The release includes the original Python compiler as a legacy reference through language revision 4 only.
 
 ### Native AI and expanded libraries
 
-76 new standard library APIs (131 builtin names total), including string processing, numerical conversions, math, array algorithms, clocks, files, JSON, HTTP, LLM chat and embeddings. Run `aevc stdlib` to print exact signatures. Optional native libcurl is dynamically loaded when networking is actually used.
+Expanded typed standard-library operations and convenience overloads, including string processing, numerical conversions, math, array algorithms, clocks, files, JSON, HTTP, LLM chat and embeddings. Run `aevc stdlib` to print exact signatures. Optional native libcurl is dynamically loaded when networking is actually used.
 
 ```sh
 aevc build examples/stdlib.aev --release
@@ -57,7 +96,7 @@ Run Ollama locally, or use a compatible HTTPS model API by configuring AEVRIX_AI
 
 ## Learn by building
 
-Start with the [coding examples guide](docs/EXAMPLES.md) and [runnable source catalog](examples/README.md). It covers 27 complete tutorials: functions, command-line arguments, modules, arrays, numeric work, files, JSON, fused kernels, all database adapters, HTTP, CGI, and AI chat and embeddings. Each includes copy-ready source, macOS/Linux and Windows build commands, expected output and dependencies.
+Start with the [coding examples guide](docs/EXAMPLES.md) and [runnable source catalog](examples/README.md). It covers 34 complete tutorials in simple or explicit syntax: functions, command-line arguments, modules, arrays, numeric work, files, JSON, fused kernels, all database adapters, HTTP, CGI, and AI chat and embeddings. Each includes copy-ready source, macOS/Linux and Windows build commands, expected output and dependencies.
 
 - **Repository:** open [examples/](examples/) for actual `.aev` programs; [wiki/](wiki/) contains the Wiki Markdown source.
 - **Documentation:** [coding examples](docs/EXAMPLES.md) and [full reference](docs/LANGUAGE-REFERENCE.md).
@@ -160,7 +199,7 @@ Local test and sanitizer evidence is included. Qualification requires actual tar
 
 ## Scope and known limitations
 
-General functions, loops, recursion, strings, bool, u64 (wrapping), checked i64, f64, u64/f64 arrays, files, CLI, environment and database calls are implemented. No classes, structs, generics, package manager, full async scheduler, exceptions, custom allocators, native GPU backend, full ownership checker, direct LLVM backend or production HTTP server yet. Native synchronous HTTP and AI are implemented through libcurl; inference is provided by an external compatible model service. Managed strings, arrays and SQLite session/statement handles use deterministic reference counting with compiler-generated cleanup, a configurable live managed-memory budget (512 MiB default), and a recursion-depth limit. General functions support range loops, direct checked indexing, break/continue and defined u64 bitwise operations. One-shot database operations open a connection per call; persistent SQLite sessions support transactions and reusable typed statements. Other databases do not yet have pooled or persistent sessions, row streaming or multi-parameter binding. Runtime errors terminate the process with a diagnostic; foreign C callers must provide valid pointer ranges and must not mutate arrays during a kernel call.
+General functions, loops, recursion, strings, bool, u64 (wrapping), checked i64, f64, u64/f64 arrays, files, CLI, environment and database calls are implemented. Records, explicitly specialized generic functions, typed dictionaries, recoverable parse results, bounded scalar tasks and a local offline package manager are implemented in the native frontend. No classes, generic records, online package registry, full async I/O scheduler, general exceptions, custom allocators, native GPU backend, full ownership checker, direct LLVM backend or production HTTP server yet. Native synchronous HTTP and AI are implemented through libcurl; inference is provided by an external compatible model service. Managed strings, arrays and SQLite session/statement handles use deterministic reference counting with compiler-generated cleanup, a configurable live managed-memory budget (512 MiB default), and a recursion-depth limit. General functions support range loops, direct checked indexing, break/continue and defined u64 bitwise operations. One-shot database operations open a connection per call; persistent SQLite sessions support transactions and reusable typed statements. Other databases do not yet have pooled or persistent sessions, row streaming or multi-parameter binding. Fatal runtime errors terminate the process with a diagnostic; explicitly supported try-style operations return checked results instead; foreign C callers must provide valid pointer ranges and must not mutate arrays during a kernel call.
 
 No performance superiority over all C implementations or all other languages is claimed. Aevrix's fused, parallel code is comparable to optimized C with the same algorithm and worker count; larger gains over materialized or multi-pass C demonstrate the optimization, not an absolute language ceiling.
 

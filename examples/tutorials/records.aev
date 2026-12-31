@@ -1,0 +1,13 @@
+struct Product {
+    name: str
+    price: u64
+    stock: u64
+}
+
+fn inventory_value(product: Product) -> u64 {
+    return product.price * product.stock
+}
+
+var product = Product("Notebook", 12, 4)
+product.stock += 2
+print(product.name, inventory_value(product))

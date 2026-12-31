@@ -3,6 +3,10 @@ arg(u64) -> str
 argc() -> u64
 array_f64(u64) -> f64s
 array_u64(u64) -> u64s
+await_bool(task_bool) -> bool
+await_f64(task_f64) -> f64
+await_i64(task_i64) -> i64
+await_u64(task_u64) -> u64
 bit_clz(u64) -> u64
 bit_count(u64) -> u64
 bit_ctz(u64) -> u64
@@ -16,6 +20,41 @@ db_exec(str, str, str, str) -> u64
 db_exec0(str, str, str) -> u64
 db_scalar(str, str, str, str) -> str
 db_scalar0(str, str, str) -> str
+dict_bool() -> dict_bool
+dict_f64() -> dict_f64
+dict_get_bool(dict_bool, str) -> bool
+dict_get_f64(dict_f64, str) -> f64
+dict_get_i64(dict_i64, str) -> i64
+dict_get_or_bool(dict_bool, str, bool) -> bool
+dict_get_or_f64(dict_f64, str, f64) -> f64
+dict_get_or_i64(dict_i64, str, i64) -> i64
+dict_get_or_str(dict_str, str, str) -> str
+dict_get_or_u64(dict_u64, str, u64) -> u64
+dict_get_str(dict_str, str) -> str
+dict_get_u64(dict_u64, str) -> u64
+dict_has_bool(dict_bool, str) -> bool
+dict_has_f64(dict_f64, str) -> bool
+dict_has_i64(dict_i64, str) -> bool
+dict_has_str(dict_str, str) -> bool
+dict_has_u64(dict_u64, str) -> bool
+dict_i64() -> dict_i64
+dict_len_bool(dict_bool) -> u64
+dict_len_f64(dict_f64) -> u64
+dict_len_i64(dict_i64) -> u64
+dict_len_str(dict_str) -> u64
+dict_len_u64(dict_u64) -> u64
+dict_put_bool(dict_bool, str, bool) -> void
+dict_put_f64(dict_f64, str, f64) -> void
+dict_put_i64(dict_i64, str, i64) -> void
+dict_put_str(dict_str, str, str) -> void
+dict_put_u64(dict_u64, str, u64) -> void
+dict_remove_bool(dict_bool, str) -> bool
+dict_remove_f64(dict_f64, str) -> bool
+dict_remove_i64(dict_i64, str) -> bool
+dict_remove_str(dict_str, str) -> bool
+dict_remove_u64(dict_u64, str) -> bool
+dict_str() -> dict_str
+dict_u64() -> dict_u64
 dir_create(str) -> bool
 dir_exists(str) -> bool
 dot_f64(f64s, f64s) -> f64
@@ -125,7 +164,40 @@ sum_u64(u64s) -> u64
 to_i64(u64) -> i64
 to_str(u64) -> str
 to_u64(i64) -> u64
+try_await_bool(task_bool) -> TaskResultBOOL
+try_await_f64(task_f64) -> TaskResultF64
+try_await_i64(task_i64) -> TaskResultI64
+try_await_u64(task_u64) -> TaskResultU64
+try_parse_i64(str) -> ParseI64
+try_parse_u64(str) -> ParseU64
 u64_f64(u64) -> f64
 unix_ms() -> u64
 write(str) -> void
 write_file(str, str) -> void
+spawn(task_function, args...) -> task_T
+await(task_T) -> T
+try_await(task_T) -> TaskResultT
+put(dict_T, str, T) -> void
+get(dict_T, str) -> T
+get(dict_T, str, T) -> T
+has(dict_T, str) -> bool
+remove(dict_T, str) -> bool
+len(dict_T) -> u64
+len(str) -> u64
+len(u64s) -> u64
+len(f64s) -> u64
+sum(u64s) -> u64
+sum(f64s) -> f64
+sort(u64s) -> void
+sort(f64s) -> void
+clone(u64s) -> u64s
+clone(f64s) -> f64s
+slice(str, u64, u64) -> str
+slice(u64s, u64, u64) -> u64s
+slice(f64s, u64, u64) -> f64s
+input() -> str
+input(str) -> str
+assert(bool) -> void
+assert(bool, str) -> void
+print() -> void
+print(str|u64|i64|f64|bool, ...) -> void

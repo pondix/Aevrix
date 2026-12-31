@@ -1,0 +1,8 @@
+let stock = dict_u64()
+stock["apples"] = 10
+stock["oranges"] = 5
+stock["apples"] += 2
+
+print("Apples:", stock["apples"])
+print("Kinds:", len(stock))
+print("Pears:", get(stock, "pears", 0))

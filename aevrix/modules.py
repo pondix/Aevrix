@@ -10,6 +10,28 @@ class Project:
     tokens:list
     files:tuple
     kind:str
+def general_tokens(ts,start=0,entry=True):
+    """Lower entry-only top-level statements to the normal typed main."""
+    i=start
+    while ts[i].value=='fn':
+        while ts[i].value not in ('{','<eof>'): i+=1
+        if ts[i].value!='{': raise CompileError('expected function body')
+        i+=1;depth=1
+        while depth:
+            v=ts[i].value
+            if v=='<eof>': raise CompileError('unclosed function body')
+            if v=='{': depth+=1
+            elif v=='}': depth-=1
+            i+=1
+    out=list(ts[start:i])
+    if ts[i].value!='<eof>':
+        if not entry: raise CompileError(f'{ts[i].source}:{ts[i].line}: imported modules must contain only function declarations')
+        t=ts[i]
+        out.extend(Token(v,t.line,t.col,t.source) for v in ('fn','main','(',')','->','void','{'))
+        out.extend(ts[i:-1]);last=ts[-1];out.append(Token('}',last.line,last.col,last.source))
+    if len(out)>MAX_TOKENS: raise CompileError('total project token limit exceeded')
+    return out
+
 def load_project(entry):
     entry=Path(entry).resolve()
     root=entry.parent
@@ -31,20 +53,21 @@ def load_project(entry):
         i=0
         while ts[i].value=='import':
             tok=ts[i]
-            if i+2>=len(ts) or not ts[i+1].value.startswith('"') or ts[i+2].value!=';':
+            if i+2>=len(ts) or not ts[i+1].value.startswith('"'):
                 raise CompileError(f'{label}:{tok.line}:{tok.col}: expected import "relative.aev";')
             try:name=json.loads(ts[i+1].value)
             except ValueError as exc:raise CompileError(f'{label}:{tok.line}:{tok.col}: invalid import string') from exc
             rel=Path(name)
             if not name or rel.is_absolute() or rel.drive or '\x00' in name or '\\' in name or ':' in name or rel.suffix!='.aev':
                 raise CompileError(f'{label}:{tok.line}:{tok.col}: import must be a relative .aev path using /')
-            visit(p.parent/rel);i+=3
+            semi=ts[i+2].value==';'
+            if not (semi or ts[i+2].value=='<eof>' or ts[i+2].line>ts[i+1].line):
+                raise CompileError(f'{label}:{ts[i+2].line}: expected newline or semicolon after import')
+            visit(p.parent/rel);i+=3 if semi else 2
         if ts[i].value!='<eof>':
-            kind=ts[i].value
-            if kind not in ('fn','kernel'):
-                raise CompileError(f'{label}:{ts[i].line}:{ts[i].col}: expected fn or kernel after imports')
+            kind='kernel' if ts[i].value=='kernel' else 'fn'
             kinds.add(kind)
-            body.extend(ts[i:-1])
+            body.extend(ts[i:-1] if kind=='kernel' else general_tokens(ts,i,p==entry))
             if len(body)>MAX_TOKENS:raise CompileError('total project token limit exceeded')
         ordered.append(p);active.pop()
     visit(entry)

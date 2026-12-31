@@ -1,0 +1,17 @@
+let prices = [10, 20, 30]
+prices[1] += 5
+
+var total = 0
+for price in prices {
+    total += price
+}
+assert(total == sum(prices), "incorrect total")
+print("Items:", len(prices), "Total:", total)
+
+var balance = -10i64
+balance += 3i64
+print("Balance:", balance)
+
+for i in range(0, 7, 2) {
+    print(i)
+}

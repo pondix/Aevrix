@@ -1,5 +1,4 @@
-import "lib/math.aev";
-fn main() -> void {
-    print(triangular(10));
-    print(square(12));
-}
+import "lib/math.aev"
+
+print(triangular(10))
+print(square(12))

@@ -30,3 +30,14 @@ class ReleaseGateTests(unittest.TestCase):
         r,v=self.fixtures();r[-1]['ai_embeddings']='not_run';self.assertEqual(self.check(r,v),'blocked')
     def test_review_and_package_required(self):
         r,v=self.fixtures();self.assertEqual(self.check(r,None),'blocked');self.assertEqual(self.check(r,v,False),'blocked')
+
+    def test_local_summary_does_not_confuse_global_readiness(self):
+        from qualify import local_failed,local_summary
+        receipts,_=self.fixtures();local=receipts[0].copy()
+        local['production_gate']='blocked';local['blockers']=['other native targets missing']
+        self.assertFalse(local_failed(local))
+        self.assertIn('Local qualification: PASSED',local_summary(local))
+        self.assertNotIn('blocked',local_summary(local))
+        local['skipped_tests']=1
+        self.assertTrue(local_failed(local))
+        self.assertIn('Local qualification: FAILED',local_summary(local))

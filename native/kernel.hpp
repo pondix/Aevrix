@@ -18,7 +18,7 @@ struct KernelParser:ParserBase{
         if(v=="("){a=expr();expect(")");}
         else if(is(v,{"!","-","~"})){size_t x=expr(11);Node n=k.nodes[x];if((v=="!"&&n.ty!="bool")||(v=="~"&&n.ty!="u64")||(v=="-"&&!is(n.ty,{"u64","f64"})))fail("invalid unary operand");a=add("unary"+v,n.ty,n.vec,{x},"",n.red);}
         else if(is(v,{"true","false"}))a=add("literal","bool",false,{},v);
-        else if(digit(v[0])){S ty;S value=literal(v,ty);a=add("literal",ty,false,{},value);}
+        else if(digit(v[0])){S ty;S value=literal(v,ty);require(ty!="i64","signed literals are not supported in kernels");a=add("literal",ty,false,{},value);}
         else if(is(v,{"sum","count","select"})){
             expect("(");std::vector<size_t> args={expr()};while(accept(","))args.push_back(expr());expect(")");Node n=k.nodes[args[0]];
             if(v!="select"){

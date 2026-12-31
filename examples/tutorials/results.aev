@@ -1,0 +1,9 @@
+let good = try_parse_i64("-42")
+if good.ok {
+    print("Value:", good.value)
+}
+
+let bad = try_parse_u64("not a number")
+if !bad.ok {
+    print("Invalid number")
+}

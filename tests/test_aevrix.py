@@ -40,9 +40,9 @@ class AevrixTests(unittest.TestCase):
             'fn main() -> void { let x = true + false; }',
             'fn main() -> void { let x = 1; x = 2; }',
             'fn main() -> u64 { if (true) {return 1;} }',
-            'fn main() -> void { print("x", "y"); }',
+            'fn main() -> void { print([1, 2]); }',
             'fn main() -> void { while (1) {} }',
-            'fn main() -> void { let x = "a" + "b"; }',
+            'fn main() -> void { let x = "a" - "b"; }',
             'fn main() -> void { let x = 18446744073709551616; }',
         ]:
             with self.subTest(src=src),self.assertRaises(CompileError): GeneralParser(src).parse()

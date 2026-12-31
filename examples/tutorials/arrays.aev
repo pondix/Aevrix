@@ -1,11 +1,10 @@
-fn main() -> void {
-    let values = array_u64(4);
-    values[0] = 9;
-    values[1] = 2;
-    values[2] = 7;
-    values[3] = 4;
-    sort_u64(values);
-    print(values[0]);
-    print(values[3]);
-    print(sum_u64(values));
+let values = [9, 2, 7, 4]
+sort(values)
+print(values[0])
+print(values[3])
+
+var total = 0
+for value in values {
+    total += value
 }
+print(total)

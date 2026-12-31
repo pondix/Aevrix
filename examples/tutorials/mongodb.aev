@@ -1,3 +1,1 @@
-fn main() -> void {
-    print(db_command("mongodb", env("APP_MONGO_URI"), "{\"ping\":1}"));
-}
+print(db_command("mongodb", env("APP_MONGO_URI"), "{\"ping\":1}"))

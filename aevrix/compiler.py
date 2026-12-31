@@ -20,7 +20,7 @@ class Token:
     col: int
     source: str = ""
 
-TOKEN = re.compile(r'(?P<space>\s+)|(?P<comment>//[^\n]*|\#[^\n]*)|(?P<string>"(?:[^"\\\n]|\\.)*")|(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)|(?P<op>->|==|!=|<=|>=|&&|\|\||<<|>>|[(){}\[\]:;,=+*/<>!%&|^~-])')
+TOKEN = re.compile(r'(?P<space>\s+)|(?P<comment>//[^\n]*|\#[^\n]*)|(?P<string>"(?:[^"\\\n]|\\.)*")|(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?:[iu]64(?![A-Za-z0-9_]))?)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)|(?P<op>->|==|!=|<=|>=|&&|\|\||<<|>>|\+=|-=|\*=|/=|%=|[(){}\[\]:;,=+*/<>!%&|^~-])')
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 RESERVED = {'import','kernel','let','return','u64','f64','bool','true','false','sum','count','select'}
 MAX_SOURCE=2*1024*1024
@@ -123,7 +123,10 @@ class Parser:
             a=self.node('unary'+v,x.ty,x.vector,(x,),reduction=x.reduction)
         elif v in ('true','false'):
             a=self.node('literal','bool',False,value=v)
-        elif re.fullmatch(r'\d+(?:\.\d+)?(?:[eE][+-]?\d+)?',v):
+        elif re.fullmatch(r'\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?:u64)?',v):
+            if v.endswith('u64'):
+                v=v[:-3]
+                if '.' in v or 'e' in v.lower():self.fail('integer suffix requires an integer literal',t)
             if '.' in v or 'e' in v.lower():
                 import math
                 if not math.isfinite(float(v)): self.fail('f64 literal outside finite range',t)

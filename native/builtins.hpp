@@ -3,6 +3,51 @@
 namespace av {
 struct Signature{Lines args;S result,cn;};
 inline const std::map<S,Signature> builtins={
+    {"await_u64",{{"task_u64"},"u64","av_await_u64"}},
+    {"try_await_u64",{{"task_u64"},"TaskResultU64","av_try_await_u64"}},
+    {"await_i64",{{"task_i64"},"i64","av_await_i64"}},
+    {"try_await_i64",{{"task_i64"},"TaskResultI64","av_try_await_i64"}},
+    {"await_f64",{{"task_f64"},"f64","av_await_f64"}},
+    {"try_await_f64",{{"task_f64"},"TaskResultF64","av_try_await_f64"}},
+    {"await_bool",{{"task_bool"},"bool","av_await_bool"}},
+    {"try_await_bool",{{"task_bool"},"TaskResultBOOL","av_try_await_bool"}},
+    {"try_parse_u64",{{"str"},"ParseU64","av_try_parse_u64"}},
+    {"try_parse_i64",{{"str"},"ParseI64","av_try_parse_i64"}},
+    {"dict_u64",{{},"dict_u64","av_dict_u64"}},
+    {"dict_put_u64",{{"dict_u64","str","u64"},"void","av_dict_put_u64"}},
+    {"dict_get_u64",{{"dict_u64","str"},"u64","av_dict_get_u64"}},
+    {"dict_get_or_u64",{{"dict_u64","str","u64"},"u64","av_dict_get_or_u64"}},
+    {"dict_len_u64",{{"dict_u64"},"u64","av_dict_len"}},
+    {"dict_has_u64",{{"dict_u64","str"},"bool","av_dict_has"}},
+    {"dict_remove_u64",{{"dict_u64","str"},"bool","av_dict_remove"}},
+    {"dict_i64",{{},"dict_i64","av_dict_i64"}},
+    {"dict_put_i64",{{"dict_i64","str","i64"},"void","av_dict_put_i64"}},
+    {"dict_get_i64",{{"dict_i64","str"},"i64","av_dict_get_i64"}},
+    {"dict_get_or_i64",{{"dict_i64","str","i64"},"i64","av_dict_get_or_i64"}},
+    {"dict_len_i64",{{"dict_i64"},"u64","av_dict_len"}},
+    {"dict_has_i64",{{"dict_i64","str"},"bool","av_dict_has"}},
+    {"dict_remove_i64",{{"dict_i64","str"},"bool","av_dict_remove"}},
+    {"dict_f64",{{},"dict_f64","av_dict_f64"}},
+    {"dict_put_f64",{{"dict_f64","str","f64"},"void","av_dict_put_f64"}},
+    {"dict_get_f64",{{"dict_f64","str"},"f64","av_dict_get_f64"}},
+    {"dict_get_or_f64",{{"dict_f64","str","f64"},"f64","av_dict_get_or_f64"}},
+    {"dict_len_f64",{{"dict_f64"},"u64","av_dict_len"}},
+    {"dict_has_f64",{{"dict_f64","str"},"bool","av_dict_has"}},
+    {"dict_remove_f64",{{"dict_f64","str"},"bool","av_dict_remove"}},
+    {"dict_bool",{{},"dict_bool","av_dict_bool"}},
+    {"dict_put_bool",{{"dict_bool","str","bool"},"void","av_dict_put_bool"}},
+    {"dict_get_bool",{{"dict_bool","str"},"bool","av_dict_get_bool"}},
+    {"dict_get_or_bool",{{"dict_bool","str","bool"},"bool","av_dict_get_or_bool"}},
+    {"dict_len_bool",{{"dict_bool"},"u64","av_dict_len"}},
+    {"dict_has_bool",{{"dict_bool","str"},"bool","av_dict_has"}},
+    {"dict_remove_bool",{{"dict_bool","str"},"bool","av_dict_remove"}},
+    {"dict_str",{{},"dict_str","av_dict_str"}},
+    {"dict_put_str",{{"dict_str","str","str"},"void","av_dict_put_str"}},
+    {"dict_get_str",{{"dict_str","str"},"str","av_dict_get_str"}},
+    {"dict_get_or_str",{{"dict_str","str","str"},"str","av_dict_get_or_str"}},
+    {"dict_len_str",{{"dict_str"},"u64","av_dict_len"}},
+    {"dict_has_str",{{"dict_str","str"},"bool","av_dict_has"}},
+    {"dict_remove_str",{{"dict_str","str"},"bool","av_dict_remove"}},
     {"str_contains",{{"str","str"},"bool","av_str_contains"}},
     {"str_starts",{{"str","str"},"bool","av_str_starts"}},
     {"str_ends",{{"str","str"},"bool","av_str_ends"}},
@@ -135,7 +180,23 @@ inline const std::map<S,Signature> builtins={
     {"db_exec0",{{"str","str","str"},"u64","av_db_exec0"}},
     {"db_scalar0",{{"str","str","str"},"str","av_db_scalar0"}},
 };
+// Convenience overloads share the same type-checked runtime paths, without
+// reserving new identifier names that existing projects may already use.
+inline Lines convenience_signatures(){return {
+    "spawn(task_function, args...) -> task_T","await(task_T) -> T","try_await(task_T) -> TaskResultT",
+    "put(dict_T, str, T) -> void","get(dict_T, str) -> T","get(dict_T, str, T) -> T","has(dict_T, str) -> bool","remove(dict_T, str) -> bool","len(dict_T) -> u64",
+    "len(str) -> u64","len(u64s) -> u64","len(f64s) -> u64",
+    "sum(u64s) -> u64","sum(f64s) -> f64",
+    "sort(u64s) -> void","sort(f64s) -> void",
+    "clone(u64s) -> u64s","clone(f64s) -> f64s",
+    "slice(str, u64, u64) -> str","slice(u64s, u64, u64) -> u64s","slice(f64s, u64, u64) -> f64s",
+    "input() -> str","input(str) -> str","assert(bool) -> void","assert(bool, str) -> void",
+    "print() -> void","print(str|u64|i64|f64|bool, ...) -> void"
+};}
 inline Lines builtin_units(const S& name) {
+    if(name.rfind("await_",0)==0||name.rfind("try_await_",0)==0)return {"av_task"};
+    if(name.rfind("dict_",0)==0)return {"av_dict"};
+    if(is(name,{"try_parse_u64","try_parse_i64"}))return {};
     if(name.rfind("db_",0)==0||name.rfind("sqlite_",0)==0)return {"av_db"};
     if(name.rfind("json_",0)==0)return {"av_json","av_std"};
     if(name.rfind("http_",0)==0||name.rfind("llm_",0)==0||name.rfind("ollama_",0)==0)return {"av_http","av_json","av_std"};

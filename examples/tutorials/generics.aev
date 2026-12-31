@@ -1,0 +1,7 @@
+fn twice[T](x: T) -> T {
+    return x + x
+}
+
+print(twice[u64](21))
+print(twice[f64](2.5))
+print(twice[str]("Hi"))

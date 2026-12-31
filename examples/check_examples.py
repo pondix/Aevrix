@@ -30,7 +30,7 @@ def main():
                     if t['service']:
                         external+=1;print(t['name']+': compiled; external service not run',flush=True);continue
                     args=[a.replace('{fixture}',f'http://127.0.0.1:{server.server_port}/health') for a in t['check_args'] or []]
-                    result=subprocess.run([str(exe),*args],cwd=tmp,env={**os.environ,**t['run_env']},check=True,capture_output=True,text=True,timeout=30)
+                    result=subprocess.run([str(exe),*args],cwd=tmp,env={**os.environ,**t['run_env']},check=True,capture_output=True,text=True,timeout=30,input=t["check_input"])
                     assert result.stdout.rstrip('\n')==t['expected'],(t['name'],result.stdout,t['expected'])
                     assert not result.stderr,(t['name'],result.stderr)
                     ran+=1;print(t['name']+': compiled and output verified',flush=True)

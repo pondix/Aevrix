@@ -3,20 +3,27 @@ import json
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
-def tutorial(name, title, source, description, expected, *, args='', kernels='', extra='', service=False, check_args=None, run_env=None):
-    return dict(name=name,title=title,source=source,description=description,expected=expected,args=args,kernels=kernels,extra=extra,service=service,check_args=check_args,run_env=run_env or {})
+def tutorial(name, title, source, description, expected, *, args='', kernels='', extra='', service=False, check_args=None, run_env=None, check_input=None):
+    return dict(name=name,title=title,source=source,description=description,expected=expected,args=args,kernels=kernels,extra=extra,service=service,check_args=check_args,run_env=run_env or {},check_input=check_input)
 
 T = 'examples/tutorials/'
 E = 'examples/'
 GROUPS = [
     ('language-examples', 'Language basics and CLI', 'Language-Examples', [
-        tutorial('hello','Hello world',T+'hello.aev','A complete program with an entry point and standard output.','Hello, Aevrix!'),
+        tutorial('hello','Hello world',T+'hello.aev','A complete native program in one line; no main function or semicolon.','Hello, Aevrix!'),
         tutorial('functions','Functions, recursion and range loops',T+'functions.aev','Define a typed function, call it recursively and use a mutable accumulator. range(1, 6) excludes 6.','120\n15'),
+        tutorial('modern','Everyday language features',T+'modern.aev','Use checked compound assignments, type-resolved array helpers, multi-value printing, explicit signed literals and stepped loops.','Items: 3 Total: 65\nBalance: -7\n0\n2\n4\n6'),
+        tutorial('interactive','Interactive terminal input',T+'interactive.aev','Type Nick at the prompt and press Enter. Input returns a string; assertions terminate on failure.','Your name: Hello, Nick',check_input='Nick\n'),
+        tutorial('records','Records and field updates',T+'records.aev','Define a value-type struct, construct it, update a mutable field and pass it to a typed function.','Notebook 72'),
+        tutorial('generics','Statically specialized generic functions',T+'generics.aev','Explicit type arguments specialize a generic function to each concrete type; the compiler type-checks each instance.','42\n5\nHiHi'),
+        tutorial('results','Recoverable parsing errors',T+'results.aev','Inspect .ok before .value on a parsing result instead of terminating the process when the input is invalid.','Value: -42\nInvalid number'),
+        tutorial('tasks','Asynchronous native compute tasks',T+'tasks.aev','Spawn two scalar-only task functions on separate native threads, then join with await. Work is concurrent and task functions cannot perform I/O or access managed objects.','499999500000 1999999000000'),
         tutorial('add','Command-line arguments',T+'arguments.aev','argc() includes the executable; arg(1) and arg(2) are the arguments. Inputs must be unsigned integers. An invalid numeric string terminates with a diagnostic.','42',args='19 23',check_args=['19','23']),
-        tutorial('project','Multi-file modules',E+'project/main.aev','The import loads a sibling module, relative to the importing source. Save both files in their indicated directories.','55\n144',extra=E+'project/lib/math.aev'),
+        tutorial('project','Multi-file modules',E+'project/main.aev','The import loads a sibling declaration-only module. Top-level statements run in the entry file; save both files in their indicated directories.','55\n144',extra=E+'project/lib/math.aev'),
     ]),
     ('data-examples','Arrays, numeric processing and files','Data-Examples',[
-        tutorial('arrays','Array indexing and sorting',T+'arrays.aev','Create four values, write through checked indexing, sort in place and reduce.','2\n9\n22'),
+        tutorial('arrays','Array indexing and sorting',T+'arrays.aev','Create an array literal, sort in place, read through checked indexing, and iterate directly over values.','2\n9\n22'),
+        tutorial('dictionaries','Typed dictionaries',T+'dictionaries.aev','A dynamically sized, string-keyed u64 dictionary. Use bracket access, compound assignment, len and a default for missing keys.','Apples: 12\nKinds: 2\nPears: 0'),
         tutorial('numbers','Vector mathematics',T+'numerical.aev','Compute the Euclidean norm of a vector and a power using f64 arithmetic.','13\n8'),
         tutorial('json','Parse structured JSON',T+'json.aev','Validate JSON, extract a string and convert an array to typed floating-point values.','Aevrix\n9'),
         tutorial('files','File input and output',T+'files.aev','Writes then appends to the specified disposable file. The file is overwritten; use the build directory, not an existing data file.','Aevrix rocks!\n13',args='build/example-note.txt',check_args=['example-note.txt']),
@@ -80,6 +87,22 @@ python3 web/serve.py build/web.cgi --port 8085
 ```
 On Windows build `build/web.exe` and use `python web/serve.py build/web.exe --port 8085`. Open http://127.0.0.1:8085/health; stop with Ctrl+C. This adapter is for local development only. For a direct CGI output check on macOS/Linux use `PATH_INFO=/health ./build/web`; in PowerShell set `$env:PATH_INFO = '/health'` before running `.\\build\\web.exe`. Production deployment requires a separately configured CGI/WSGI server and reverse proxy.'''
 
+PACKAGES = """### Local packages (native CLI)
+
+From the repository root with aevc on PATH, create a disposable project inside build:
+```sh
+mkdir -p build/package-demo
+cd build/package-demo
+aevc pkg init demo
+aevc pkg add metrics ../../examples/package-library/metrics.aev
+aevc pkg list
+```
+In PowerShell use `New-Item -ItemType Directory -Force build/package-demo` instead of mkdir -p. Save the following as main.aev:
+```aevrix
+import "packages/metrics/metrics.aev"
+print(total_price(12, 6))
+```
+Run `aevc pkg run --release` (expected output: 72). `aevc pkg check` checks the entry, `aevc pkg build --release` generates an executable, and `aevc pkg remove metrics` removes the vendored copy. Removing a dependency does not edit your source. The tool copies the complete local .aev import graph, never downloads packages, and does not overwrite existing dependencies. Keep aevrix.pkg and packages/ in version control for reproducible source snapshots. There is no remote registry or automatic version resolver in this revision."""
 def commands(t):
     flags=f' --kernels {t["kernels"]}' if t['kernels'] else ''
     arg=' '+t['args'] if t['args'] else ''
@@ -118,7 +141,7 @@ def generate():
     (ROOT/'docs/EXAMPLES.md').write_text(index)
     repo='# Runnable Aevrix examples\n\n'+START+'\n\nRead the [coding examples guide](../docs/EXAMPLES.md) for all complete program listings, exact commands, dependencies and expected output.\n\n| Example | Source |\n|---|---|\n'
     for g,title,page,rows in GROUPS:
-        pre=BRIDGE if g=='database-examples' else WEB if g=='web-examples' else AI if g=='ai-examples' else ''
+        pre=BRIDGE if g=='database-examples' else WEB if g=='web-examples' else AI if g=='ai-examples' else PACKAGES if g=='language-examples' else ''
         wiki_page='# '+title+'\n\n[Back to home](Home)\n\n'+START+'\n\n'+(pre+'\n\n' if pre else '')+'\n'.join(markdown(t) for t in rows)
         (wiki/(page+'.md')).write_text(wiki_page)
         (docs/(page+'.md')).write_text(wiki_page.replace('[Back to home](Home)','[Back to examples](../EXAMPLES.md)',1))

@@ -6,24 +6,23 @@ Run commands from the extracted Aevrix source repository root. Bootstrap once wi
 
 ### Array indexing and sorting
 
-Create four values, write through checked indexing, sort in place and reduce.
+Create an array literal, sort in place, read through checked indexing, and iterate directly over values.
 
 **Runnable locally with listed prerequisites.**
 
 File: `examples/tutorials/arrays.aev`
 
 ```aevrix
-fn main() -> void {
-    let values = array_u64(4);
-    values[0] = 9;
-    values[1] = 2;
-    values[2] = 7;
-    values[3] = 4;
-    sort_u64(values);
-    print(values[0]);
-    print(values[3]);
-    print(sum_u64(values));
+let values = [9, 2, 7, 4]
+sort(values)
+print(values[0])
+print(values[3])
+
+var total = 0
+for value in values {
+    total += value
 }
+print(total)
 ```
 
 **macOS / Linux**
@@ -51,6 +50,50 @@ aevc build examples/tutorials/arrays.aev -o build/arrays.exe --release
 ```
 
 
+### Typed dictionaries
+
+A dynamically sized, string-keyed u64 dictionary. Use bracket access, compound assignment, len and a default for missing keys.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/tutorials/dictionaries.aev`
+
+```aevrix
+let stock = dict_u64()
+stock["apples"] = 10
+stock["oranges"] = 5
+stock["apples"] += 2
+
+print("Apples:", stock["apples"])
+print("Kinds:", len(stock))
+print("Pears:", get(stock, "pears", 0))
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/tutorials/dictionaries.aev
+aevc build examples/tutorials/dictionaries.aev -o build/dictionaries --release
+./build/dictionaries
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/tutorials/dictionaries.aev
+aevc build examples/tutorials/dictionaries.aev -o build/dictionaries.exe --release
+.\build\dictionaries.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+Apples: 12
+Kinds: 2
+Pears: 0
+```
+
+
 ### Vector mathematics
 
 Compute the Euclidean norm of a vector and a power using f64 arithmetic.
@@ -60,14 +103,12 @@ Compute the Euclidean norm of a vector and a power using f64 arithmetic.
 File: `examples/tutorials/numerical.aev`
 
 ```aevrix
-fn main() -> void {
-    let a = array_f64(3);
-    a[0] = 3.0;
-    a[1] = 4.0;
-    a[2] = 12.0;
-    print(math_sqrt(dot_f64(a, a)));
-    print(math_pow(2.0, 3.0));
-}
+let a = array_f64(3)
+a[0] = 3.0
+a[1] = 4.0
+a[2] = 12.0
+print(math_sqrt(dot_f64(a, a)))
+print(math_pow(2.0, 3.0))
 ```
 
 **macOS / Linux**
@@ -103,13 +144,11 @@ Validate JSON, extract a string and convert an array to typed floating-point val
 File: `examples/tutorials/json.aev`
 
 ```aevrix
-fn main() -> void {
-    let input = "{\"name\":\"Aevrix\",\"values\":[2,3,4]}";
-    if (json_valid(input)) {
-        print(json_string(json_get(input, "name")));
-        let numbers = json_f64_array(json_get(input, "values"));
-        print(sum_f64(numbers));
-    }
+let input = "{\"name\":\"Aevrix\",\"values\":[2,3,4]}"
+if (json_valid(input)) {
+    print(json_string(json_get(input, "name")))
+    let numbers = json_f64_array(json_get(input, "values"))
+    print(sum_f64(numbers))
 }
 ```
 
@@ -146,13 +185,11 @@ Writes then appends to the specified disposable file. The file is overwritten; u
 File: `examples/tutorials/files.aev`
 
 ```aevrix
-fn main() -> void {
-    let path = arg(1);
-    write_file(path, "Aevrix");
-    file_append(path, " rocks!");
-    print(read_file(path));
-    print(file_size(path));
-}
+let path = arg(1)
+write_file(path, "Aevrix")
+file_append(path, " rocks!")
+print(read_file(path))
+print(file_size(path))
 ```
 
 **macOS / Linux**

@@ -4,12 +4,19 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+#include <setjmp.h>
 typedef struct av_block av_block;
 typedef struct av_sqlite_session *av_sqlite;
 typedef struct av_sqlite_statement *av_stmt;
 typedef struct { const char *data; av_block *owner; } av_str;
 typedef struct { uint64_t *data; size_t len; } av_u64s;
 typedef struct { double *data; size_t len; } av_f64s;
+typedef struct av_dictionary *av_dict;
+typedef struct { bool ok; uint64_t value; } av_parse_u64_result;
+typedef struct { bool ok; int64_t value; } av_parse_i64_result;
+av_parse_u64_result av_try_parse_u64(const char *s);
+av_parse_i64_result av_try_parse_i64(const char *s);
+bool av_is_cleaning(void);
 void av_init(int argc, char **argv);
 _Noreturn void av_fail(const char *msg);
 void *av_alloc(size_t size);
@@ -23,7 +30,12 @@ void av_scope_cleanup(av_block *mark,const void *keep);
 void av_enter(void);
 void av_leave(void);
 /* Native generated code can inline depth accounting without changing its limit. */
-extern uint64_t av_depth, av_depth_limit;
+#ifdef AV_ENABLE_TASKS
+extern _Thread_local uint64_t av_depth;
+#else
+extern uint64_t av_depth;
+#endif
+extern uint64_t av_depth_limit;
 static inline void av_fast_enter(void) {
     if(av_depth>=av_depth_limit) av_fail("call depth limit exceeded");
     ++av_depth;
@@ -32,6 +44,32 @@ static inline void av_fast_leave(void) {
     if(!av_depth) av_fail("invalid call depth");
     --av_depth;
 }
+// Only scalar compute tasks can enter this worker-local error scope.
+void av_task_error_scope(jmp_buf *handler,const char **message);
+typedef union { uint64_t u64; int64_t i64; double f64; bool boolean; } av_task_value;
+typedef av_task_value (*av_task_entry)(const av_task_value *);
+typedef struct av_task_handle *av_task;
+av_task av_spawn(av_task_entry entry,const av_task_value *args,size_t count);
+typedef struct { bool ok; uint64_t value; } av_task_result_u64;
+static inline av_task av_retain_task_u64(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_u64(av_task t) { av_drop(av_owner(t)); }
+uint64_t av_await_u64(av_task t);
+av_task_result_u64 av_try_await_u64(av_task t);
+typedef struct { bool ok; int64_t value; } av_task_result_i64;
+static inline av_task av_retain_task_i64(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_i64(av_task t) { av_drop(av_owner(t)); }
+int64_t av_await_i64(av_task t);
+av_task_result_i64 av_try_await_i64(av_task t);
+typedef struct { bool ok; double value; } av_task_result_f64;
+static inline av_task av_retain_task_f64(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_f64(av_task t) { av_drop(av_owner(t)); }
+double av_await_f64(av_task t);
+av_task_result_f64 av_try_await_f64(av_task t);
+typedef struct { bool ok; bool value; } av_task_result_bool;
+static inline av_task av_retain_task_bool(av_task t) { av_hold(av_owner(t));return t; }
+static inline void av_release_task_bool(av_task t) { av_drop(av_owner(t)); }
+bool av_await_bool(av_task t);
+av_task_result_bool av_try_await_bool(av_task t);
 uint64_t av_memory_live(void);
 uint64_t av_memory_peak(void);
 static inline av_sqlite av_retain_sqlite(av_sqlite db) {av_hold(av_owner(db));return db;}
@@ -61,6 +99,39 @@ const char *av_sqlite_scalar0(av_sqlite db,const char *q);
 void av_sqlite_begin(av_sqlite db);
 void av_sqlite_commit(av_sqlite db);
 void av_sqlite_rollback(av_sqlite db);
+uint64_t av_dict_len(av_dict d);
+bool av_dict_has(av_dict d,const char *key);
+bool av_dict_remove(av_dict d,const char *key);
+static inline av_dict av_retain_dict_u64(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_u64(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_u64(void);
+void av_dict_put_u64(av_dict d,const char *key,uint64_t value);
+uint64_t av_dict_get_u64(av_dict d,const char *key);
+uint64_t av_dict_get_or_u64(av_dict d,const char *key,uint64_t fallback);
+static inline av_dict av_retain_dict_i64(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_i64(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_i64(void);
+void av_dict_put_i64(av_dict d,const char *key,int64_t value);
+int64_t av_dict_get_i64(av_dict d,const char *key);
+int64_t av_dict_get_or_i64(av_dict d,const char *key,int64_t fallback);
+static inline av_dict av_retain_dict_f64(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_f64(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_f64(void);
+void av_dict_put_f64(av_dict d,const char *key,double value);
+double av_dict_get_f64(av_dict d,const char *key);
+double av_dict_get_or_f64(av_dict d,const char *key,double fallback);
+static inline av_dict av_retain_dict_bool(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_bool(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_bool(void);
+void av_dict_put_bool(av_dict d,const char *key,bool value);
+bool av_dict_get_bool(av_dict d,const char *key);
+bool av_dict_get_or_bool(av_dict d,const char *key,bool fallback);
+static inline av_dict av_retain_dict_str(av_dict d) { av_hold(av_owner(d));return d; }
+static inline void av_release_dict_str(av_dict d) { av_drop(av_owner(d)); }
+av_dict av_dict_str(void);
+void av_dict_put_str(av_dict d,const char *key,const char * value);
+const char * av_dict_get_str(av_dict d,const char *key);
+const char * av_dict_get_or_str(av_dict d,const char *key,const char * fallback);
 static inline av_str av_borrow(const char *s) { return (av_str){s,NULL}; }
 static inline av_str av_take_str(const char *s) { return (av_str){s,av_owner(s)}; }
 static inline av_str av_retain_str(av_str s) { av_hold(s.owner); return s; }
@@ -85,6 +156,14 @@ static inline int64_t av_idiv(int64_t a,int64_t b) { if(!b||(a==INT64_MIN&&b==-1
 static inline int64_t av_imod(int64_t a,int64_t b) { if(!b||(a==INT64_MIN&&b==-1))av_fail("signed remainder invalid");return a%b; }
 void av_print_f64(double d);
 void av_write(const char *s);
+void av_write_u64(uint64_t u);
+void av_write_i64(int64_t i);
+void av_write_f64(double d);
+static inline void av_write_bool(bool b) { av_write(b?"true":"false"); }
+const char *av_input(const char *prompt);
+static inline const char *av_input0(void) { return av_input(""); }
+static inline void av_assert(bool ok,const char *msg) { if(!ok)av_fail(msg); }
+static inline void av_assert0(bool ok) { av_assert(ok,"assertion failed"); }
 const char *av_arg(uint64_t n);
 uint64_t av_argc(void);
 const char *av_env(const char *s);

@@ -13,6 +13,8 @@ The `aevc` command is the single entry point. The Windows wrapper `aevc.cmd` tak
 | `aevc --version`               | Print compiler version.                                                                                                                    |
 | `aevc check SOURCE`            | Lex, parse and type-check source. Does not execute it.                                                                                     |
 | `aevc emit SOURCE [-o FILE.c]` | Generate C11 source. Kernel modules additionally generate a .h header. The output path is optional; when omitted, it uses the source stem. |
+| `aevc run SOURCE [--release] [-- ARGS...]` | Compile and execute a general program natively in a temporary directory, then return its exit status. |
+| `aevc pkg init NAME`, `pkg add NAME FILE.aev`, `pkg list`, `pkg check/build/run`, `pkg remove NAME` | Native offline project and vendored local dependency management; see advanced language guide. |
 | `aevc build SOURCE -o OUTPUT`  | Compile a function program into an executable, or a kernel-only source into a shared library and C ABI header.                             |
 
 </div>
@@ -34,6 +36,7 @@ The `aevc` command is the single entry point. The Windows wrapper `aevc.cmd` tak
 
 </div>
 
+    ./aevc run examples/tutorials/modern.aev --release
     ./aevc check examples/hello.aev
     ./aevc build examples/hello.aev -o build/hello --release --lto
     ./aevc emit examples/analytics.aev -o build/analytics.c --threads 4
@@ -44,7 +47,72 @@ For .so/.dll/.dylib output, use a kernel source as the input and the extension f
 
 ## Syntax reference
 
-A source file contains general functions (`fn`) or data-parallel kernels (`kernel`). These are separate module kinds in this release candidate. Identifiers are case-sensitive; use ASCII letters, digits and underscores, beginning with a letter or underscore. Comments begin with `//` or `#` and continue to the end of the line.
+See [advanced language](ADVANCED-LANGUAGE.md) for complete revision 5 syntax, type rules, examples, async compute tasks and local packages. The native compiler is authoritative for revision 5; the Python reference covers earlier revisions.
+
+A source file contains general functions (`fn`), records (`struct`), scalar compute functions (`task`) and/or top-level executable statements, or data-parallel kernels (`kernel`). These are separate module kinds in this release candidate. Identifiers are case-sensitive; use ASCII letters, digits and underscores, beginning with a letter or underscore. Comments begin with `//` or `#` and continue to the end of the line.
+
+### Quick syntax: one-line programs and everyday code
+
+```aevrix
+print("Hello, Aevrix!")
+```
+
+```aevrix
+let name = "Nick"
+print("Hello, " + name)
+let prices = [10, 20, 30]
+var total = 0
+for price in prices {
+    total = total + price
+}
+if total > 50 {
+    print(total)
+}
+```
+
+General programs can place executable statements after their optional function declarations. The compiler lowers them to an implicit void entry point; no interpreter or extra runtime is introduced. Imported modules contain declarations only. Use either an explicit main function or top-level statements, not both. A non-void main is still required for custom process exit codes.
+
+Newlines or closing braces end complete statements; semicolons are optional, but separate multiple statements on one line with semicolons. Expressions may span multiple lines when incomplete (after an operator, inside a call, or inside a literal); return values must begin on the same line as return. Parentheses are optional around if/while conditions and for clauses. Use braces for blocks and else if for multiple conditions. Numeric array literals infer a single element type (u64 or f64); mixed and empty literals are rejected. Use array_u64(0) or array_f64(0) for empty arrays. Strings support + for concatenation. Existing explicit syntax and kernel syntax remain valid.
+
+### Everyday shorthand (revision 4)
+
+```aevrix
+let prices = [10, 20, 30]
+prices[1] += 5
+print("Items:", len(prices), "Total:", sum(prices))
+
+var balance = -10i64
+balance += 3i64
+assert(balance == -7i64, "unexpected balance")
+
+for i in range(0, 7, 2) {
+    print(i)
+}
+```
+
+Compound assignments `+= -= *= /= %=` work on mutable numeric variables and numeric array elements, subject to existing arithmetic type and bounds checks. Strings support `+=` for concatenation. Array indices and the previous element value are evaluated once, before the right-hand side. Reassignment of immutable scalar bindings is rejected. Signed arithmetic is checked; unsigned addition, subtraction and multiplication wrap. Floating-point remainder is not supported.
+
+| Convenience call | Behavior |
+|---|---|
+| `len(value)` | Byte length of str or element count of u64s/f64s. |
+| `sum(array)` | Numeric total, same semantics as typed sum. |
+| `sort(array)` | Sort numeric array in place. |
+| `clone(array)` | Independent numeric array copy. |
+| `slice(array, start, count)` | Copy checked numeric subrange by start and count. |
+| `print(a, b, ...)` | Print scalars left-to-right, space-separated and followed by a newline; print() emits a newline. |
+| `input()`, `input(prompt)` | Read one line from stdin, optional flushed string prompt. EOF returns an empty string. LF and CRLF terminators are stripped; lines above 65,536 bytes or containing NUL are rejected. |
+| `assert(condition)`, `assert(condition, message)` | Exit with a diagnostic if bool condition is false, including release builds. |
+
+Convenience calls resolve to statically typed operations. Existing explicit builtins remain available, and user-defined function names take precedence. No dynamic type dispatch is introduced.
+
+To compile and run interactively:
+
+```sh
+aevc run examples/tutorials/interactive.aev --release
+aevc run examples/tutorials/arguments.aev -- 19 23
+```
+
+The native run command targets the current host, accepts build flags such as --release and --kernels, passes arguments after --, and normally removes its temporary executable after execution. It does not create an output binary in the project. Use build for deployment artifacts. Function declarations precede top-level executable statements.
 
 ### Functions, types and entry point
 
@@ -56,7 +124,7 @@ A source file contains general functions (`fn`) or data-parallel kernels (`kerne
         print(factorial(10));
     }
 
-Functions may call earlier or later functions and themselves. Executables require `fn main() -> void` or `fn main() -> u64` without parameters; void exits with zero, a u64 result is an exit status capped at 255. Non-void functions must return a value of the declared type on all statically recognized paths. No implicit type coercion exists.
+Functions may call earlier or later functions and themselves. Executables can use top-level statements or an explicit `fn main()` (equivalent to `fn main() -> void`) or `fn main() -> u64` without parameters; void exits with zero, a u64 result is an exit status capped at 255. Omit the result annotation only for a void function. Non-void functions must return a value of the declared type on all statically recognized paths. No implicit type coercion exists.
 
 ### Variables, assignment and scope
 
@@ -80,7 +148,7 @@ Functions may call earlier or later functions and themselves. Executables requir
         }
     }
 
-Conditions are bool. Blocks require braces. Use nested `if` inside `else` for additional branches. While loops re-evaluate their conditions. The current syntax supports exclusive u64 ranges, break and continue. Switch, match, exceptions, classes, structs and generics are not yet implemented. For local imports see multi-file projects.
+Conditions are bool. Blocks require braces. Use `else if` for additional branches, or nested `if` inside `else`. While loops re-evaluate their conditions. The current syntax supports exclusive u64 ranges, break and continue. Switch, match, general exceptions and classes are not implemented. Records, generics, dictionaries and compute tasks are described in the advanced language guide. For local imports see multi-file projects.
 
 ### Range loops, direct indexing and scope cleanup
 
@@ -94,11 +162,11 @@ Conditions are bool. Blocks require braces. Use nested `if` inside `else` for ad
         }
     }
 
-A range evaluates its start and end once, is end-exclusive, and does not iterate if start is at least end. The loop variable is immutable. A managed local releases its reference on scope exit, return, break or continue. Array index expressions are u64 and checked. Use `a[i]` for reads and `a[i] = value;` for writes to an array binding; equivalent get/set library calls remain supported.
+A range evaluates its start, end and optional step once, is end-exclusive, and does not iterate if start is at least end. `range(end)` starts at zero. `range(start, end, step)` uses a positive u64 step, rejects zero and safely stops before unsigned overflow. Use `for value in array { ... }` to iterate directly over numeric array elements, with an immutable scalar loop variable. The loop variable is immutable. A managed local releases its reference on scope exit, return, break or continue. Array index expressions are u64 and checked. Use `a[i]` for reads and `a[i] = value;` for writes to an array binding; equivalent get/set library calls remain supported.
 
 ### Evaluation and expressions
 
-General function arguments and expressions evaluate left-to-right. Logical operators short-circuit. Parentheses override precedence. Function calls use comma-separated arguments, and statements end with semicolons. String literals use JSON-style escape sequences; embedded NUL is rejected. Integer literals are u64; decimal or exponent literals are f64. Use explicit conversions for signed integers.
+General function arguments and expressions evaluate left-to-right. Logical operators short-circuit. Parentheses override precedence. Function calls use comma-separated arguments, and complete statements end with newlines, closing braces, or semicolons. String literals use JSON-style escape sequences; embedded NUL is rejected. Unsuffixed integer literals are u64; the optional u64 suffix is explicit. Use i64 suffixes (for example -42i64) for checked signed integers in general programs. Decimal or exponent literals are f64. Unsuffixed negative integer expressions retain modulo-2⁶⁴ behavior. Mixed numeric types require explicit conversions.
 
     fn main() -> void {
         let n: i64 = to_i64(42);
@@ -118,7 +186,7 @@ General function arguments and expressions evaluate left-to-right. Logical opera
 | i64         | Signed 64-bit integer                      | Checked arithmetic, negation, division and conversion; general functions only.                          |
 | f64         | 64-bit floating point                      | Strict compiler ordering by default; ordinary IEEE-style floating-point behavior on supported hardware. |
 | bool        | true or false                              | Logical operations and equality.                                                                        |
-| str         | Immutable NUL-free byte string             | UTF-8 literals; equality and concat; lengths are bytes, not Unicode code points.                        |
+| str         | Immutable NUL-free byte string             | UTF-8 literals; equality, + and concat; lengths are bytes, not Unicode code points.                        |
 | u64s / f64s | Managed fixed-length numeric array handles | Zero-initialized, checked indexing, reference-like aliasing.                                            |
 | sqlite      | Managed persistent SQLite session          | Closes when its last reference is released; uncommitted transactions roll back.                         |
 | stmt        | Managed reusable SQLite statement          | Retains the connection, supports typed parameter binding and checked row access.                        |
@@ -144,7 +212,7 @@ General function arguments and expressions evaluate left-to-right. Logical opera
 
 </div>
 
-Binary operand types must match. Only u64/i64 have remainder; bool supports equality and logical operations; str supports equality only (call `concat` to join strings). Array, SQLite session and statement handles cannot be compared. Bitwise operations require u64; shift counts are reduced modulo 64, preventing undefined oversized shifts. Kernel mode is a restricted subset: no integer division or remainder, strings or signed values.
+Binary operand types must match. Only u64/i64 have remainder; bool supports equality and logical operations; str supports equality, inequality and concatenation with + or `concat`. Array, SQLite session and statement handles cannot be compared. Bitwise operations require u64; shift counts are reduced modulo 64, preventing undefined oversized shifts. Kernel mode is a restricted subset: no integer division or remainder, strings or signed values.
 
 ### Array example
 
@@ -166,7 +234,7 @@ Indexing out of range traps with a diagnostic instead of reading or writing outs
 
 | Function                                                      | Signature / purpose                                                                                        |
 |---------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| print                                                         | `print(str|u64|i64|f64|bool) -> void` — print value and newline.                                           |
+| print                                                         | `print(values...) -> void` — print zero or more scalar values separated by spaces, then newline.                                           |
 | print_u64, print_i64, print_f64                               | Typed print variants.                                                                                      |
 | write                                                         | `write(str) -> void` — output without newline.                                                             |
 | argc / arg                                                    | `argc() -> u64`; `arg(u64) -> str` — argument count and indexed CLI argument, including program name at 0. |
@@ -1338,7 +1406,7 @@ Aevrix has one open-source distribution under Apache-2.0. Source and issue track
 
 - Run the platform CI matrix on real Windows, macOS, ARM64 and BSD hosts; expand fuzzing and sanitizer coverage.
 - Improve optimizer cost models, target-specific SIMD, profile-guided optimization and workload-aware thread scheduling.
-- Add module/package management, structs, richer types, more advanced ownership optimization, and native async I/O.
+- Extend generic types, add remote package registry/version resolution, dynamic lists, richer error propagation, ownership optimization and native async I/O.
 - Live-test every database adapter, add TLS options, network row streaming, pooled connections, network transactions and richer error handling.
 - Benchmark against equivalent C, C++, Rust, Zig, Fortran and other implementations over compute, I/O, latency and allocation workloads.
 

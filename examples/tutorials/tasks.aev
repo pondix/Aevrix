@@ -1,0 +1,12 @@
+task total(n: u64) -> u64 {
+    var result = 0
+    for i in range(n) {
+        result += i
+    }
+    return result
+}
+
+let a = spawn(total, 1000000)
+let b = spawn(total, 2000000)
+
+print(await(a), await(b))

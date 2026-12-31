@@ -6,6 +6,11 @@ The repository is source-only. Qualification validates Markdown examples and the
 
 Production-targeted release candidate. Do not relabel this build as GA without the missing evidence and review. Work has focused on concrete correctness, deterministic resource lifetime, native performance and deployability.
 
+## Improvements in language revision 5
+
+- Value-copy records, explicit generic function specializations, memory-budgeted dictionaries, nonfatal parse results, native bounded scalar tasks, and offline package vendoring.
+- Expanded native regression and sanitizer coverage. See tests/qualification.json for this exact revision.
+
 ## Improvements in RC4
 
 - Native host identity checks, OS/CPU-aware bootstrap, safe source distribution, Windows DLL lifetime and process launch fixes, native multipage preview and six native CI targets.
@@ -57,7 +62,7 @@ The gate checks that receipt fingerprints match this implementation/test source.
 - Actual native Windows, macOS, arm64 and other OS/ABI execution not performed here.
 - Only SQLite live integration; PostgreSQL, MySQL, MariaDB and remaining network/bridge connectors require live server testing and TLS/timeout configuration review.
 - ASan/UBSan smoke workload; LeakSanitizer disabled on this execution environment because it is restricted. No full coverage or security audit.
-- Native executable applications are single-threaded except generated compute kernels. No general async I/O, package manager, user-defined structs, or exceptions; runtime fatal errors terminate the process.
+- Native executable applications support asynchronous scalar compute tasks and generated parallel kernels. General async I/O and exceptions remain unavailable. Local package vendoring does not provide a remote registry or automatic version resolution. Runtime fatal errors terminate the process; numeric parse and task errors also have explicit try-style result APIs.
 - Connection pooling, transactions on network database adapters, multiple bound parameters and streaming result sets are not implemented for network adapters. SQLite prepared statements implement typed multiple parameters and row iteration.
 - WSGI adapter local tests are not a production deployment test against a real reverse proxy, external server or sustained production load.
 - Performance is measured on synthetic workloads and depends on architecture, optimizer, worker count and workload. Equivalent hand-parallel C is a required comparison; universal superiority is not claimed.

@@ -70,7 +70,7 @@ inline int execute(const Lines& args){
             "cannot launch "+args[0]+" (Windows error "+std::to_string(GetLastError())+")");
     CloseHandle(pi.hThread);DWORD status=1;
     const bool ok=WaitForSingleObject(pi.hProcess,INFINITE)==WAIT_OBJECT_0&&GetExitCodeProcess(pi.hProcess,&status);
-    CloseHandle(pi.hProcess);require(ok,"cannot get compiler process status");return status==0?0:1;
+    CloseHandle(pi.hProcess);require(ok,"cannot get compiler process status");return status<=255?static_cast<int>(status):1;
 #else
     std::vector<char*> a;for(auto& x:args)a.push_back(const_cast<char*>(x.c_str()));a.push_back(nullptr);pid_t pid=fork();require(pid>=0,"cannot create compiler process");
     if(pid==0){execvp(a[0],a.data());perror(a[0]);_exit(127);}int status;pid_t rc;do{rc=waitpid(pid,&status,0);}while(rc<0&&errno==EINTR);require(rc==pid,"waitpid failed");return WIFEXITED(status)?WEXITSTATUS(status):128+WTERMSIG(status);
@@ -95,7 +95,7 @@ inline void replace_file(const fs::path& from,const fs::path& to){
 #endif
 }
 struct Config{
-    S cmd,cc,target="host";fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0;bool native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
+    S cmd,cc,target="host";Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0;bool native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
 };
 inline void help(){std::cout<<"Aevrix native compiler "<<VERSION<<"\n"
     "Usage: aevc check SOURCE [--kernels FILE]\n"
@@ -103,23 +103,26 @@ inline void help(){std::cout<<"Aevrix native compiler "<<VERSION<<"\n"
     "       aevc build SOURCE [-o PROGRAM] [--release|--native] [--threads N]\n"
     "          [--cc COMMAND] [--target OS] [--kernels FILE] [--lto]\n"
     "          [--fast-math] [--sanitize|--ubsan]\n"
+    "       aevc run SOURCE [--release] [-- PROGRAM_ARGS...]\n"
     "       aevc ai --help\n"
     "       aevc docs [--port N] [--root website]\n"
     "       aevc stdlib\n"
+    "       aevc pkg --help\n"
     "       aevc --host | --version\n"
     "Native frontend: no Python required. C11 backend uses a GCC/Clang toolchain.\n";}
 inline Config parse_args(int argc,char** argv){
-    Config c;require(argc>=2,"missing command; use --help");c.cmd=argv[1];require(is(c.cmd,{"check","emit","build"}),"unknown command "+c.cmd);
+    Config c;require(argc>=2,"missing command; use --help");c.cmd=argv[1];require(is(c.cmd,{"check","emit","build","run"}),"unknown command "+c.cmd);
     for(int i=2;i<argc;i++){S v=argv[i];auto value=[&](){require(i+1<argc,"missing value for "+v);return S(argv[++i]);};
-        if(is(v,{"-o","--out"})){require(c.cmd!="check","check has no output");c.out=fs::u8path(value());}
+        if(v=="--"){require(c.cmd=="run"&&!c.source.empty(),"-- program arguments require run and source");while(++i<argc)c.program_args.push_back(argv[i]);break;}
+        if(is(v,{"-o","--out"})){require(is(c.cmd,{"build","emit"}),"output is only valid for build or emit");c.out=fs::u8path(value());}
         else if(v=="--kernels")c.kernels.push_back(fs::u8path(value()));
         else if(v=="--threads"){S s=value();unsigned n=0;auto p=std::from_chars(s.data(),s.data()+s.size(),n);require(p.ec==std::errc()&&p.ptr==s.data()+s.size()&&n>=1&&n<=32,"threads must be 1..32");c.threads=n;}
         else if(v=="--fast-math"){require(c.cmd!="check","fast-math requires emit or build");c.relaxed=true;}
         else if(v=="--cc"||v=="--target"||v=="--release"||v=="--native"||v=="--lto"||v=="--sanitize"||v=="--ubsan"){
-            require(c.cmd=="build",v+" requires build");if(v=="--cc")c.cc=value();else if(v=="--target")c.target=value();else if(v=="--release")c.release=true;else if(v=="--native")c.native=true;else if(v=="--lto")c.lto=true;else if(v=="--sanitize")c.sanitize=true;else c.ubsan=true;
+            require(is(c.cmd,{"build","run"}),v+" requires build or run");if(v=="--cc")c.cc=value();else if(v=="--target")c.target=value();else if(v=="--release")c.release=true;else if(v=="--native")c.native=true;else if(v=="--lto")c.lto=true;else if(v=="--sanitize")c.sanitize=true;else c.ubsan=true;
         }else if(v=="--help"||v=="-h"){help();std::exit(0);}else{require(!v.empty()&&v[0]!='-'&&c.source.empty(),"unexpected argument "+v);c.source=fs::u8path(v);}
     }
-    require(!c.source.empty(),"missing source");require(is(c.target,{"host","linux","windows","macos","freebsd","openbsd","netbsd","dragonfly","illumos","android"}),"unsupported target");if(c.target=="host")c.target=platform();
+    require(!c.source.empty(),"missing source");require(is(c.target,{"host","linux","windows","macos","freebsd","openbsd","netbsd","dragonfly","illumos","android"}),"unsupported target");if(c.target=="host")c.target=platform();require(c.cmd!="run"||c.target==platform(),"run requires the host target");
     if(c.cc.empty())c.cc=env("CC");if(c.target!=platform()){require(!c.cc.empty(),"cross compilation requires explicit --cc or CC");require(!c.native&&!c.release,"host CPU tuning cannot target a different OS");}
     if(c.cc.empty()) {
 #ifdef _WIN32
@@ -148,36 +151,48 @@ inline Lines flags(const Config& c){Lines a=command_words(c.cc);append(a,{"-std=
     }if(c.relaxed)a.push_back("-ffast-math");if(c.threads>1&&c.target!="windows")a.push_back("-pthread");if(c.lto)a.push_back("-flto");
     if(c.sanitize||c.ubsan)append(a,{"-O1","-g","-fno-omit-frame-pointer",c.sanitize?"-fsanitize=address,undefined":"-fsanitize=undefined"});return a;
 }
+}
+#include "package.hpp"
+namespace av {
 inline int main_impl(int argc,char** argv){
     if(argc==2&&S(argv[1])=="--host"){std::cout<<platform()<<"-"<<arch()<<"\n";return 0;}
-    if(argc==2&&S(argv[1])=="--version"){std::cout<<VERSION<<" (native C++ frontend; performance revision 2)\n";return 0;}if(argc==1||(argc==2&&is(S(argv[1]),{"--help","-h"}))){help();return argc==1?1:0;}
+    if(argc==2&&S(argv[1])=="--version"){std::cout<<VERSION<<" (native C++ frontend; language revision 5)\n";return 0;}if(argc==1||(argc==2&&is(S(argv[1]),{"--help","-h"}))){help();return argc==1?1:0;}
+    if(S(argv[1])=="pkg")return package_main(argc,argv);
     if(S(argv[1])=="ai")return ai_main(argc,argv);
     if(S(argv[1])=="docs")return docs_main(argc,argv);
-    if(S(argv[1])=="stdlib"){for(auto& [n,s]:builtins)std::cout<<n<<"("<<join(s.args,", ")<<") -> "<<s.result<<"\n";return 0;}
-    Config c=parse_args(argc,argv);auto project=load_project(c.source);bool kernel=project.kind=="kernel";std::set<fs::path> protect=project.files;std::vector<Kernel> kernels;std::set<S> names;
+    if(S(argv[1])=="stdlib"){for(auto& [n,s]:builtins)std::cout<<n<<"("<<join(s.args,", ")<<") -> "<<s.result<<"\n";for(auto& sig:convenience_signatures())std::cout<<sig<<"\n";return 0;}
+    Config c=parse_args(argc,argv);auto project=load_project(c.source);bool kernel=project.kind=="kernel";require(c.cmd!="run"||!kernel,"run requires a standalone general program, not a kernel library");std::set<fs::path> protect=project.files;std::vector<Kernel> kernels;std::set<S> names;
     if(kernel){require(c.kernels.empty(),"--kernels is only valid for fn programs");kernels=KernelParser(project.tokens).parse();}
     else for(auto& path:c.kernels){auto p=load_project(path);require(p.kind=="kernel","--kernels requires kernel declarations");protect.insert(p.files.begin(),p.files.end());for(auto& k:KernelParser(p.tokens).parse()){require(names.insert(k.name).second,"duplicate kernel "+k.name);kernels.push_back(std::move(k));}}
     S code,header;std::set<S> runtime_units;if(kernel){auto pair=generate_kernels(kernels,c.threads,c.relaxed);code=std::move(pair.first);header=std::move(pair.second);}
-    else{General g(project.tokens);S wrapper=attach(g,kernels);if(!kernels.empty())code=generate_kernels(kernels,c.threads,c.relaxed).first;code+=g.generate(wrapper);runtime_units=std::move(g.runtime_units);}
+    else{auto expanded=specialize_generics(project.tokens);General g(expanded);S wrapper=attach(g,kernels);if(!kernels.empty())code=generate_kernels(kernels,c.threads,c.relaxed).first;code+=g.generate(wrapper);runtime_units=std::move(g.runtime_units);}
     require(code.size()<=MAX_C,"generated C exceeds 16 MiB");if(c.cmd=="check"){std::cout<<"OK\n";return 0;}
+    fs::path h,parent;
+    if(c.cmd=="run")parent=fs::temp_directory_path();
+    else{
     if(c.out.empty()){c.out=c.source.stem();if(c.cmd=="emit")c.out+=".c";else if(kernel)c.out+=c.target=="windows"?".dll":c.target=="macos"?".dylib":".so";else if(c.target=="windows")c.out+=".exe";}
-    c.out=fs::weakly_canonical(fs::absolute(c.out));require(!protect.count(c.out),"output would overwrite source");fs::path h=c.out;h.replace_extension(".h");h=fs::weakly_canonical(h);if(kernel)require(h!=c.out&&!protect.count(h),"header would overwrite source or output");
-    fs::create_directories(c.out.parent_path());Temp tmp(c.out.parent_path());auto src=tmp.path/"program.c",bin=tmp.path/(c.target=="windows"?"program.exe":"program.bin");write(src,code);
+    c.out=fs::weakly_canonical(fs::absolute(c.out));require(!protect.count(c.out),"output would overwrite source");h=c.out;h.replace_extension(".h");h=fs::weakly_canonical(h);if(kernel)require(h!=c.out&&!protect.count(h),"header would overwrite source or output");
+    parent=c.out.parent_path();fs::create_directories(parent);
+    }
+    Temp tmp(parent);auto src=tmp.path/"program.c",bin=tmp.path/(c.target=="windows"?"program.exe":"program.bin");write(src,code);
     if(c.cmd=="emit")replace_file(src,c.out);
     else{
         Lines args=flags(c);
         if(kernel){args.push_back(c.target=="macos"?"-dynamiclib":"-shared");if(c.target=="windows")args.push_back("-Wl,--export-all-symbols");append(args,{src.string(),"-o",bin.string()});}
         else{
+            if(runtime_units.count("av_task")){args.push_back("-DAV_ENABLE_TASKS");if(c.target!="windows")args.push_back("-pthread");}
             write(tmp.path/"av_runtime.h",av_runtime_h);
             append(args,{"-I",tmp.path.string(),src.string()});
-            const std::pair<const char*,const char*> units[]={{"av_runtime",av_runtime_c},{"av_db",av_db_c},{"av_std",av_std_c},{"av_json",av_json_c},{"av_http",av_http_c}};
+            const std::pair<const char*,const char*> units[]={{"av_runtime",av_runtime_c},{"av_db",av_db_c},{"av_std",av_std_c},{"av_json",av_json_c},{"av_http",av_http_c},{"av_dict",av_dict_c},{"av_task",av_task_c}};
             for(auto& unit:units)if(runtime_units.count(unit.first)){
                 auto path=tmp.path/(S(unit.first)+".c");write(path,unit.second);args.push_back(path.string());
             }
             append(args,{"-lm","-o",bin.string()});
             if(is(c.target,{"linux","android","illumos"}))args.push_back("-ldl");
         }
-        int rc=execute(args);require(rc==0,"native backend failed (exit "+std::to_string(rc)+")");replace_file(bin,c.out);
+        int rc=execute(args);require(rc==0,"native backend failed (exit "+std::to_string(rc)+")");
+        if(c.cmd=="run"){Lines run{bin.string()};append(run,c.program_args);return execute(run);}
+        replace_file(bin,c.out);
     }
     if(kernel){auto t=tmp.path/"kernel.h";write(t,header);replace_file(t,h);std::cout<<h.string()<<"\n";}std::cout<<c.out.string()<<"\n";return 0;
 }

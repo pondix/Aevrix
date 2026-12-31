@@ -9,3 +9,5 @@ The source version is 1.0.0 to ensure the actual versioned bytes are tested; the
 5. Download the final workflow artifact only if the promote job passes. Do not distribute the candidate as GA.
 
 The source digest is SHA-256 over named implementation, test, workflow and Markdown documentation files. CI receipts are bound to that source, the same workflow run and commit. They are not cryptographic signatures from an independent auditor.
+
+**Local check vs. release:** `python3 qualify.py --benchmark` only prints the local result. Use `--production --evidence-dir PATH` for the separate cross-platform readiness report; only the official guarded packager can approve the archive.

@@ -5,7 +5,10 @@ from pathlib import Path
 from docs.example_catalog import GROUPS, snippets, commands
 ROOT=Path(__file__).resolve().parent
 def check_links(path, wiki=False):
-    for ref in re.findall(r'\]\(([^)]+)\)', path.read_text()):
+    # Generic calls such as twice[u64](21) are code, not Markdown links.
+    prose=re.sub(r'^```[^\n]*\n.*?^```[ \t]*$', '', path.read_text(), flags=re.M|re.S)
+    prose=re.sub(r'`[^`\n]*`', '', prose)
+    for ref in re.findall(r'\]\(([^)]+)\)', prose):
         if ref.startswith(('http://','https://','#','mailto:')):continue
         rel=ref.split('#',1)[0]
         if wiki and not Path(rel).suffix:rel+='.md'

@@ -1,3 +1,28 @@
+# Language revision 5
+
+- Native value-copy records with deterministic managed-field ownership.
+- Explicit generic function specialization with bounded compile-time expansion.
+- Five typed string-key dictionaries, checked lookup, fallback lookup, removal and resizing.
+- Nonfatal signed/unsigned parsing, native asynchronous scalar tasks with bounded worker counts and error results.
+- Native local project initialization, package vendoring, listing, removal, check, build and run.
+- Updated native AI context, extended documentation, examples and Wiki; legacy Python reference stays at revision 4.
+
+# Language revision 4
+
+- Native one-command compile and run, including program arguments and exit status.
+- Checked compound assignments; explicit i64/u64 literals; overflow-safe stepped ranges.
+- Type-resolved collection helpers, multi-value print, bounded line input and always-on assertions.
+- Updated reference compiler, AI context, language reference, Wiki and tutorial catalog.
+- Regression tests for new syntax, ownership, failure paths and CLI behavior.
+
+# Syntax revision 3 — simple general-purpose code
+
+- Run statements directly at file scope, after optional function declarations; imported modules remain declaration-only.
+- Optional semicolons and control-clause parentheses; omitted void return annotations.
+- Numeric array literals, direct array iteration, range(end), else if, and string concatenation with +.
+- Preserve statically checked types, existing explicit syntax, managed ownership, and native backend.
+- Update the native AI coding prompt, reference parser, tutorials, Wiki and full language reference.
+
 # Performance revision 2 — Windows compatibility
 
 - Identify the native Windows toolchain under emulated command shells and retain the compiled host check.

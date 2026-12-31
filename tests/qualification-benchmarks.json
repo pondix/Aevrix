@@ -15,57 +15,57 @@
   "results": {
     "filtered_revenue": {
       "median_ms": {
-        "Aevrix": 5.638091,
-        "Aevrix 4 workers": 3.720718,
-        "C 4 workers": 4.846111,
-        "C hand-fused": 5.900041,
-        "C materialized": 9.887203
+        "Aevrix": 3.158761,
+        "Aevrix 4 workers": 1.791339,
+        "C 4 workers": 2.607517,
+        "C hand-fused": 3.276678,
+        "C materialized": 8.780145
       },
       "checksum": 618642440717
     },
     "moments": {
       "median_ms": {
-        "Aevrix": 1.412589,
-        "Aevrix 4 workers": 1.514569,
-        "C 4 workers": 0.957551,
-        "C hand-fused": 0.856725,
-        "C separate": 2.126113
+        "Aevrix": 0.932515,
+        "Aevrix 4 workers": 0.772645,
+        "C 4 workers": 1.658964,
+        "C hand-fused": 1.019857,
+        "C separate": 2.227084
       },
       "checksum": 6663919929779638
     },
     "integer_mix": {
       "median_ms": {
-        "Aevrix": 2.267085,
-        "Aevrix 4 workers": 1.692971,
-        "C 4 workers": 1.755473,
-        "C hand-fused": 1.44481
+        "Aevrix": 2.225166,
+        "Aevrix 4 workers": 0.773482,
+        "C 4 workers": 0.853403,
+        "C hand-fused": 1.502438
       },
       "checksum": 5777608429899774677
     },
     "dot_strict": {
       "median_ms": {
-        "Aevrix strict": 2.909212,
-        "C strict": 3.009634
+        "Aevrix strict": 2.383661,
+        "C strict": 1.788839
       },
       "checksum": 500394.7692345327
     },
     "dot_relaxed": {
       "median_ms": {
-        "Aevrix relaxed": 1.693972,
-        "Aevrix relaxed 4 workers": 1.857069,
-        "C relaxed": 2.945017,
-        "C relaxed 4 workers": 2.554852
+        "Aevrix relaxed": 1.267068,
+        "Aevrix relaxed 4 workers": 1.730468,
+        "C relaxed": 1.340566,
+        "C relaxed 4 workers": 0.928976
       },
       "checksum": 500394.76923450915,
       "relative_tolerance": 1e-10
     },
     "array_map": {
       "median_ms": {
-        "Aevrix": 3.997004,
-        "Aevrix 4 workers": 3.734509,
-        "C hand-fused": 3.401041,
-        "C 4 workers": 2.482878,
-        "C materialized": 9.890649
+        "Aevrix": 2.561565,
+        "Aevrix 4 workers": 1.929824,
+        "C hand-fused": 4.320498,
+        "C 4 workers": 2.382705,
+        "C materialized": 8.211063
       },
       "checksum": [
         177753,

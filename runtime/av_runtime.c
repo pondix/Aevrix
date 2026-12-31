@@ -23,7 +23,15 @@ struct av_block {
 static av_block *av_allocs;
 static size_t av_memory_used,av_peak;
 static size_t av_memory_limit=512u*1024u*1024u;
-uint64_t av_depth, av_depth_limit=1024;
+uint64_t av_depth_limit=1024;
+#ifdef AV_ENABLE_TASKS
+_Thread_local uint64_t av_depth;
+static _Thread_local jmp_buf *av_worker_handler;
+static _Thread_local const char **av_worker_message;
+void av_task_error_scope(jmp_buf *handler,const char **message){av_worker_handler=handler;av_worker_message=message;av_depth=0;}
+#else
+uint64_t av_depth;
+#endif
 av_block *av_owner(const void *p) {return p?((av_block *)p)-1:NULL;}
 static void av_free_block(av_block *b) {
     if(b->prev)b->prev->next=b->next;else av_allocs=b->next;
@@ -32,7 +40,9 @@ static void av_free_block(av_block *b) {
     if(b->finalize)b->finalize(b+1);
     free(b);
 }
-static void av_cleanup(void) { while(av_allocs)av_free_block(av_allocs); }
+static bool av_cleaning;
+bool av_is_cleaning(void){return av_cleaning;}
+static void av_cleanup(void) { av_cleaning=true;while(av_allocs)av_free_block(av_allocs); }
 void av_hold(av_block *b) { if(b){if(b->refs==SIZE_MAX)av_fail("reference count overflow");++b->refs;} }
 void av_drop(av_block *b) { if(b){if(!b->refs)av_fail("reference count underflow");if(--b->refs==0)av_free_block(b);} }
 void av_set_finalizer(void *p,av_finalizer fn) { av_owner(p)->finalize=fn; }
@@ -66,7 +76,11 @@ void av_init(int argc,char **argv) {
     const char *depth=getenv("AEVRIX_MAX_CALL_DEPTH");
     if(depth&&*depth){uint64_t n=av_parse_u64(depth);if(n<1||n>4096)av_fail("invalid call depth limit");av_depth_limit=n;}
 }
-_Noreturn void av_fail(const char *msg) { fprintf(stderr,"Aevrix runtime: %s\n",msg); exit(1); }
+_Noreturn void av_fail(const char *msg) {
+#ifdef AV_ENABLE_TASKS
+    if(av_worker_handler){*av_worker_message=msg;longjmp(*av_worker_handler,1);}
+#endif
+    fprintf(stderr,"Aevrix runtime: %s\n",msg); exit(1); }
 void *av_alloc(size_t size) {
     if(!size)size=1;
     if(size>SIZE_MAX-sizeof(av_block)||size+sizeof(av_block)>av_memory_limit-av_memory_used) av_fail("memory budget exceeded");
@@ -86,6 +100,23 @@ void av_print_i64(int64_t i) { if (printf("%" PRId64 "\n",i)<0) av_fail("stdout 
 void av_print_u64(uint64_t u) { if (printf("%" PRIu64 "\n",u)<0) av_fail("stdout write failed"); }
 void av_print_f64(double d) { if (printf("%.17g\n",d)<0) av_fail("stdout write failed"); }
 void av_write(const char *s) { if (fputs(s,stdout)==EOF) av_fail("stdout write failed"); }
+void av_write_u64(uint64_t u) { if (printf("%" PRIu64,u)<0) av_fail("stdout write failed"); }
+void av_write_i64(int64_t i) { if (printf("%" PRId64,i)<0) av_fail("stdout write failed"); }
+void av_write_f64(double d) { if (printf("%.17g",d)<0) av_fail("stdout write failed"); }
+const char *av_input(const char *prompt) {
+    av_write(prompt);if(fflush(stdout)==EOF)av_fail("stdout flush failed");
+    // Bounded line read: one physical line, stripping LF and optional CR.
+    // A CR counts towards the limit. No implicit truncation or NUL input.
+    char buf[65537];size_t n=0;int c;
+    while((c=fgetc(stdin))!=EOF&&c!='\n'){
+        if(c==0)av_fail("stdin contains NUL");
+        if(n==65536)av_fail("input line exceeds 65536 bytes");
+        buf[n++]=(char)c;
+    }
+    if(ferror(stdin))av_fail("stdin read failed");
+    if(c=='\n'&&n&&buf[n-1]=='\r')--n;
+    buf[n]=0;return av_copy(buf);
+}
 const char *av_arg(uint64_t n) { if (n >= (uint64_t)av_arg_count) av_fail("argument index out of bounds"); return av_arg_values[n]; }
 uint64_t av_argc(void) { return (uint64_t)av_arg_count; }
 const char *av_env(const char *s) { const char *v=getenv(s); return v?v:""; }
@@ -101,6 +132,19 @@ uint64_t av_parse_u64(const char *s) {
     uint64_t n=0;
     for (;*s;s++) { if (*s<'0'||*s>'9'||n>(UINT64_MAX-(unsigned)(*s-'0'))/10) av_fail("invalid u64"); n=n*10+(unsigned)(*s-'0'); }
     return n;
+}
+av_parse_u64_result av_try_parse_u64(const char *s){
+    if(!*s)return (av_parse_u64_result){false,0};
+    uint64_t n=0;for(;*s;s++){
+        if(*s<'0'||*s>'9'||n>(UINT64_MAX-(unsigned)(*s-'0'))/10)return (av_parse_u64_result){false,0};
+        n=n*10+(unsigned)(*s-'0');
+    }return (av_parse_u64_result){true,n};
+}
+av_parse_i64_result av_try_parse_i64(const char *s){
+    bool neg=*s=='-';if(neg||*s=='+')++s;
+    av_parse_u64_result r=av_try_parse_u64(s);uint64_t lim=neg?UINT64_C(9223372036854775808):INT64_MAX;
+    if(!r.ok||r.value>lim)return (av_parse_i64_result){false,0};
+    return (av_parse_i64_result){true,neg?(r.value==lim?INT64_MIN:-(int64_t)r.value):(int64_t)r.value};
 }
 uint64_t av_div(uint64_t a,uint64_t b) { return av_fast_div(a,b); }
 uint64_t av_mod(uint64_t a,uint64_t b) { return av_fast_mod(a,b); }

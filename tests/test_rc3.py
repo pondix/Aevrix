@@ -108,7 +108,7 @@ class RC3(unittest.TestCase):
             p.terminate();p.communicate(timeout=10)
     def test_embedded_runtime_sync(self):
         h=(ROOT/'native/embedded_runtime.hpp').read_text()
-        for filename in ['av_runtime.h','av_runtime.c','av_db.c','av_std.c','av_json.c','av_http.c']:
+        for filename in ['av_runtime.h','av_runtime.c','av_db.c','av_std.c','av_json.c','av_http.c','av_dict.c','av_task.c']:
             name=filename.replace('.','_')
             start='const char* '+name+' = R"AEVRIX_SRC('
             self.assertIn(start+(ROOT/'runtime'/filename).read_text()+')AEVRIX_SRC";',h)

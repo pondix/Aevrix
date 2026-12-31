@@ -1,3 +1,1 @@
-fn main() -> void {
-    print(db_scalar("clickhouse", env("APP_CH_URL"), "SELECT {p:String}", "Hello"));
-}
+print(db_scalar("clickhouse", env("APP_CH_URL"), "SELECT {p:String}", "Hello"))

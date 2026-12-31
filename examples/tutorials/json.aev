@@ -1,8 +1,6 @@
-fn main() -> void {
-    let input = "{\"name\":\"Aevrix\",\"values\":[2,3,4]}";
-    if (json_valid(input)) {
-        print(json_string(json_get(input, "name")));
-        let numbers = json_f64_array(json_get(input, "values"));
-        print(sum_f64(numbers));
-    }
+let input = "{\"name\":\"Aevrix\",\"values\":[2,3,4]}"
+if (json_valid(input)) {
+    print(json_string(json_get(input, "name")))
+    let numbers = json_f64_array(json_get(input, "values"))
+    print(sum_f64(numbers))
 }

@@ -1,6 +1,4 @@
 // Local Ollama endpoint /api/embed and an installed embedding model.
-fn main() -> void {
-    let v = ollama_embed("http://127.0.0.1:11434/api/embed", arg(1), arg(2), 120000);
-    print(size_f64(v));
-    print(math_sqrt(dot_f64(v, v)));
-}
+let v = ollama_embed("http://127.0.0.1:11434/api/embed", arg(1), arg(2), 120000)
+print(size_f64(v))
+print(math_sqrt(dot_f64(v, v)))

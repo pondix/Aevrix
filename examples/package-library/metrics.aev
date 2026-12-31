@@ -1,0 +1,3 @@
+fn total_price(price: u64, quantity: u64) -> u64 {
+    return price * quantity
+}

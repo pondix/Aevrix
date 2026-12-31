@@ -1,8 +1,6 @@
 // Run: ./chat MODEL "your prompt"
 // Requires an already-running local or private-network Ollama service.
-fn main() -> void {
-    let endpoint = env("AEVRIX_AI_ENDPOINT");
-    var url = "http://127.0.0.1:11434/api/chat";
-    if (length(endpoint) > 0) { url = endpoint; }
-    print(ollama_chat(url, arg(1), arg(2), 120000));
-}
+let endpoint = env("AEVRIX_AI_ENDPOINT")
+var url = "http://127.0.0.1:11434/api/chat"
+if (length(endpoint) > 0) { url = endpoint; }
+print(ollama_chat(url, arg(1), arg(2), 120000))

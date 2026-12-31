@@ -8,9 +8,16 @@ Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program l
 |---|---|
 | Hello world | [`tutorials/hello.aev`](tutorials/hello.aev) |
 | Functions, recursion and range loops | [`tutorials/functions.aev`](tutorials/functions.aev) |
+| Everyday language features | [`tutorials/modern.aev`](tutorials/modern.aev) |
+| Interactive terminal input | [`tutorials/interactive.aev`](tutorials/interactive.aev) |
+| Records and field updates | [`tutorials/records.aev`](tutorials/records.aev) |
+| Statically specialized generic functions | [`tutorials/generics.aev`](tutorials/generics.aev) |
+| Recoverable parsing errors | [`tutorials/results.aev`](tutorials/results.aev) |
+| Asynchronous native compute tasks | [`tutorials/tasks.aev`](tutorials/tasks.aev) |
 | Command-line arguments | [`tutorials/arguments.aev`](tutorials/arguments.aev) |
 | Multi-file modules | [`project/main.aev`](project/main.aev) |
 | Array indexing and sorting | [`tutorials/arrays.aev`](tutorials/arrays.aev) |
+| Typed dictionaries | [`tutorials/dictionaries.aev`](tutorials/dictionaries.aev) |
 | Vector mathematics | [`tutorials/numerical.aev`](tutorials/numerical.aev) |
 | Parse structured JSON | [`tutorials/json.aev`](tutorials/json.aev) |
 | File input and output | [`tutorials/files.aev`](tutorials/files.aev) |

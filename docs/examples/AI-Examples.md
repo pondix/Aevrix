@@ -26,12 +26,10 @@ File: `examples/ai_chat.aev`
 ```aevrix
 // Run: ./chat MODEL "your prompt"
 // Requires an already-running local or private-network Ollama service.
-fn main() -> void {
-    let endpoint = env("AEVRIX_AI_ENDPOINT");
-    var url = "http://127.0.0.1:11434/api/chat";
-    if (length(endpoint) > 0) { url = endpoint; }
-    print(ollama_chat(url, arg(1), arg(2), 120000));
-}
+let endpoint = env("AEVRIX_AI_ENDPOINT")
+var url = "http://127.0.0.1:11434/api/chat"
+if (length(endpoint) > 0) { url = endpoint; }
+print(ollama_chat(url, arg(1), arg(2), 120000))
 ```
 
 **macOS / Linux**
@@ -68,9 +66,7 @@ File: `examples/ai_compatible.aev`
 ```aevrix
 // Set AEVRIX_AI_ENDPOINT to the full HTTPS chat-completions endpoint,
 // AEVRIX_AI_API_KEY to the token and AEVRIX_AI_MODEL to a permitted model.
-fn main() -> void {
-    print(llm_chat(env("AEVRIX_AI_ENDPOINT"), env("AEVRIX_AI_API_KEY"), env("AEVRIX_AI_MODEL"), arg(1), 120000));
-}
+print(llm_chat(env("AEVRIX_AI_ENDPOINT"), env("AEVRIX_AI_API_KEY"), env("AEVRIX_AI_MODEL"), arg(1), 120000))
 ```
 
 **macOS / Linux**
@@ -106,11 +102,9 @@ File: `examples/ai_embeddings.aev`
 
 ```aevrix
 // Local Ollama endpoint /api/embed and an installed embedding model.
-fn main() -> void {
-    let v = ollama_embed("http://127.0.0.1:11434/api/embed", arg(1), arg(2), 120000);
-    print(size_f64(v));
-    print(math_sqrt(dot_f64(v, v)));
-}
+let v = ollama_embed("http://127.0.0.1:11434/api/embed", arg(1), arg(2), 120000)
+print(size_f64(v))
+print(math_sqrt(dot_f64(v, v)))
 ```
 
 **macOS / Linux**
