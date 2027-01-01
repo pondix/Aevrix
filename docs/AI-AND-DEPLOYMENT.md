@@ -22,37 +22,21 @@ aevc --version
 .\smoke.cmd
 ```
 
-The native compiler is relocatable: copy bin/aevc (or aevc.exe) to a directory on PATH after building for that platform. Runtime C sources are embedded. The current backend needs a system GCC or Clang toolchain to produce executables. Python is optional for the extended QA harness, benchmarking and the existing Python-based database/WSGI adapters, never required for compiler use, native docs, SQLite or AI. Linux x86_64 is verified; macOS/Windows/ARM64 require real host verification. The direct full LLVM backend and self-hosting are not implemented in RC3.
+The native compiler is relocatable: copy bin/aevc (or aevc.exe) to a directory on PATH after building for that platform. Runtime C sources are embedded. The current backend needs a system GCC or Clang toolchain to produce executables. Python is optional for the extended QA harness, benchmarking and the existing Python-based database/WSGI adapters, never required for compiler use, native docs, SQLite or AI. Linux x86_64 is verified; macOS/Windows/ARM64 require real host verification. Direct LLVM lowering is available for typed compute kernels; general programs use the native C11 backend. See [LLVM backend](LLVM-BACKEND.md).
 
 ## AI code assistant
 
-Run an Ollama service separately and install a code-capable model that fits your hardware. Use `ollama list` to see installed models; if none is present, choose a compatible model and run `ollama pull MODEL` before using it. Model names are not hard-coded: set the actual installed model name. On localhost (or a private network), the default chat endpoint is http://127.0.0.1:11434/api/chat.
+See [AI coding and optimization](AI-CODING.md) for all commands, automatic compiler-error repairs, explicit project context, benchmark-aware suggestions, local/cloud configuration and Docker examples.
 
 ```sh
 export AEVRIX_AI_MODEL='YOUR_INSTALLED_MODEL'
-aevc ai generate "Write a command line program that validates a JSON file" -o validator.aev
-aevc check validator.aev
-aevc build validator.aev --release
+aevc ai develop "Write a command line program that validates a JSON file" -o validator.aev
+aevc ai suggest validator.aev --focus "Improve input validation"
+aevc ai evolve validator.aev -o validator-improved.aev
+aevc check validator-improved.aev
 ```
 
-The model sees the complete actual builtin signature list and syntax guidance. The native compiler strips a simple Markdown fence if present, validates the generated draft, and refuses to overwrite an existing file. Invalid source is printed to stdout alongside diagnostics; no output file is created. The assistant does not execute the generated code. Read and review every draft before building or running it.
-
-```sh
-aevc ai explain examples/stdlib.aev
-aevc ai fix broken.aev -o repaired.aev
-aevc ai --help
-```
-
-For any OpenAI-compatible chat-completions provider, configure the exact full HTTPS endpoint, model name and a valid token using environment variables:
-```sh
-export AEVRIX_AI_PROVIDER=openai
-export AEVRIX_AI_ENDPOINT='https://your-provider.example/v1/chat/completions'
-export AEVRIX_AI_MODEL='YOUR_MODEL'
-# Set AEVRIX_AI_API_KEY securely in your shell or secret manager.
-aevc ai generate "Write a safe text-file utility" -o utility.aev
-```
-
-The CLI sends your instruction, syntax/API context, and (for explain/fix) the named source to the configured endpoint. Ollama is local by default; remote providers receive the submitted data. It does not collect source from other directories or run code. It never writes secrets to source. APIs are synchronous, single-response calls, not streaming or multimodal; provider-specific behavior and live models need testing. For local services, do not expose unauthenticated inference endpoints to public networks.
+The assistant uses the native compiler frontend to repair syntax, import and type errors, up to three model requests by default. It writes only a new, checked draft and never runs it. Develop/evolve generate an additional advisory review report and use compiler-checked rewrites. Review code and measure before adoption. For Docker, use the same commands inside the developer container. For remote models, configure the exact full chat endpoint, model name and environment token as described in the linked guide.
 
 ## Native HTTP, JSON, LLM and embeddings APIs
 

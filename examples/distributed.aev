@@ -1,0 +1,10 @@
+// Partitionable integer kernels. Each worker returns independent results.
+kernel revenue(price: u64[], quantity: u64[]) -> u64 {
+    return sum(price * quantity);
+}
+kernel above_limit(data: u64[], limit: u64) -> u64 {
+    return count(data > limit);
+}
+kernel scale(data: u64[], factor: u64) -> u64[] {
+    return data * factor;
+}

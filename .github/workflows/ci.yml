@@ -34,13 +34,13 @@ jobs:
         with:
           python-version: '3.12'
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-0 libcurl4 ca-certificates
+        run: sudo apt-get update && sudo apt-get install -y build-essential clang libsqlite3-0 libcurl4 ca-certificates
       - run: |
           sh install.sh
           test "$(./aevc --host)" = "${{ matrix.host }}"
           sh smoke.sh
           python examples/check_examples.py
-          python qualify.py ${{ matrix.benchmark }} --report build/qualification.json
+          python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --report build/qualification.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: windows-2025, target: win32-x86_64, host: windows-x86_64, msystem: UCRT64, prefix: /ucrt64, packages: 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-sqlite3 mingw-w64-ucrt-x86_64-curl', cc: gcc, cxx: g++, benchmark: '--benchmark'}
+          - {os: windows-2025, target: win32-x86_64, host: windows-x86_64, msystem: UCRT64, prefix: /ucrt64, packages: 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-sqlite3 mingw-w64-ucrt-x86_64-curl', cc: gcc, cxx: g++, benchmark: '--benchmark'}
           - {os: windows-11-arm, target: win32-arm64, host: windows-arm64, msystem: CLANGARM64, prefix: /clangarm64, packages: 'mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-python mingw-w64-clang-aarch64-sqlite3 mingw-w64-clang-aarch64-curl', cc: clang, cxx: clang++, benchmark: '--portable-benchmark'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -82,7 +82,7 @@ jobs:
           test "$(bin/aevc.exe --host | tr -d '\r')" = '${{ matrix.host }}'
           MSYS2_ARG_CONV_EXCL='*' cmd.exe /c smoke.cmd
           python examples/check_examples.py
-          python qualify.py --skip-sanitizers ${{ matrix.benchmark }} --report build/qualification.json
+          python qualify.py --skip-sanitizers ${{ matrix.benchmark }} --benchmark-backend llvm --report build/qualification.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:

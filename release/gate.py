@@ -7,7 +7,7 @@ sys.path.insert(0,str(ROOT))
 from integration.run import digest,CASES
 PLATFORMS={'linux-x86_64','linux-arm64','darwin-x86_64','darwin-arm64','win32-x86_64','win32-arm64'}
 VERSION='1.0.0'
-MIN_TESTS=132
+MIN_TESTS=177
 def host_name(platform):
     return platform.replace('darwin-','macos-').replace('win32-','windows-')
 def read_receipts(folder):
@@ -20,7 +20,7 @@ def evaluate(receipts,identity,review=None,run_id=None,commit=None,package_pass=
     matching=[r for r in receipts if isinstance(r,dict) and r.get('source_sha256')==identity and r.get('version')==VERSION and (not run_id or r.get('ci_run_id')==run_id) and (not commit or r.get('ci_commit')==commit)]
     platforms={}
     for plat in PLATFORMS:
-        passed=any(r.get('platform')==plat and r.get('compiler_host')==host_name(plat) and r.get('core')=='passed' and r.get('documentation')=='passed' and r.get('benchmarks')=='passed' and r.get('skipped_tests')==0 and type(r.get('test_count')) is int and r['test_count']>=MIN_TESTS for r in matching)
+        passed=any(r.get('platform')==plat and r.get('compiler_host')==host_name(plat) and r.get('core')=='passed' and r.get('documentation')=='passed' and r.get('benchmarks')=='passed' and r.get('benchmark_backend')=='llvm' and r.get('skipped_tests')==0 and type(r.get('test_count')) is int and r['test_count']>=MIN_TESTS for r in matching)
         platforms[plat]='passed' if passed else 'missing_or_failed'
     connectors={}
     for c in CASES:

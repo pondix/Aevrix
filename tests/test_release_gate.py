@@ -5,7 +5,7 @@ from integration.run import CASES
 D='example-test-digest'
 class ReleaseGateTests(unittest.TestCase):
     def fixtures(self):
-        receipts=[{'version':VERSION,'source_sha256':D,'platform':p,'compiler_host':host_name(p),'core':'passed','documentation':'passed','benchmarks':'passed','test_count':MIN_TESTS,'skipped_tests':0,'sanitizers':{'address_undefined':'passed','leak':'passed'},'ci_run_id':'123','ci_commit':'test-commit'} for p in PLATFORMS]
+        receipts=[{'version':VERSION,'source_sha256':D,'platform':p,'compiler_host':host_name(p),'core':'passed','documentation':'passed','benchmarks':'passed','benchmark_backend':'llvm','test_count':MIN_TESTS,'skipped_tests':0,'sanitizers':{'address_undefined':'passed','leak':'passed'},'ci_run_id':'123','ci_commit':'test-commit'} for p in PLATFORMS]
         common={'version':VERSION,'source_sha256':D,'ci_run_id':'123','ci_commit':'test-commit'}
         receipts.append({**common,'connectors':{c:{'status':'passed'} for c in CASES}})
         receipts.append({**common,'docker':'passed','ai_chat':'passed','ai_embeddings':'passed'})

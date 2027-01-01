@@ -758,13 +758,14 @@ Aevrix has a native coding assistant and runtime integration with an external Ol
 
     ollama list # choose an installed model
     export AEVRIX_AI_MODEL='YOUR_INSTALLED_MODEL'
-    aevc ai generate "Write a CLI that validates JSON" -o validator.aev
-    aevc check validator.aev
-    aevc build validator.aev --release
+    aevc ai develop "Write a CLI that validates JSON" -o validator.aev
+    aevc ai suggest validator.aev --focus "Review speed and error handling"
+    aevc ai evolve validator.aev -o validator-improved.aev
+    aevc check validator-improved.aev
     aevc ai explain validator.aev
     aevc ai fix broken.aev -o repaired.aev
 
-Default endpoint: `http://127.0.0.1:11434/api/chat`. A code-capable model must already be installed in Ollama. The assistant sends your prompt and actual language/API context. For explain/fix it sends only the named source file. Generated drafts are type-checked and saved to a new filename; invalid drafts are printed for repair and existing files are never intentionally overwritten. The assistant does not execute generated code. Review code before running.
+Default endpoint: `http://127.0.0.1:11434/api/chat`. A code-capable model must already be installed in Ollama. Aevrix checks each generated draft and sends compiler diagnostics back to the model up to three total requests by default (`--attempts 1..5`). `generate` aliases `code`. Repeat `--context FILE.aev` to explicitly share modules; `--benchmark FILE.json` supplies measured data to suggest/improve. Existing files are never overwritten and generated code is not executed. The develop/evolve workflows add bounded reviewer feedback, optional --review-model and a new Markdown report beside each draft. The last checked draft is retained if a revision fails. Optional paired program comparisons require explicit execution consent. See [AI coding and optimization](AI-CODING.md) for options, scoped imports and verification.
 
 ### Compatible remote API
 
@@ -1411,3 +1412,11 @@ Aevrix has one open-source distribution under Apache-2.0. Source and issue track
 - Benchmark against equivalent C, C++, Rust, Zig, Fortran and other implementations over compute, I/O, latency and allocation workloads.
 
 Our engineering goal is reproducible performance gains on representative workloads, with correctness, stability and clear developer workflows.
+
+## Direct LLVM compute backend
+
+See [LLVM-BACKEND.md](LLVM-BACKEND.md) for `--backend llvm`, `emit-ir`, SIMD selection, prerequisites and benchmarks. General programs and scalar-only kernels continue to use C11; hybrid programs may attach directly compiled compute kernels.
+
+## Distributed compute
+
+See [DISTRIBUTED-COMPUTE.md](DISTRIBUTED-COMPUTE.md) for native worker generation, local and SSH node configuration, input formats and limitations.

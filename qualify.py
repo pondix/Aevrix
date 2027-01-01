@@ -27,7 +27,7 @@ def local_summary(evidence):
             +f"  C comparison benchmarks: {evidence['benchmarks']}")
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--report',type=Path,default=ROOT/'build/qualification.json')
-    p.add_argument('--benchmark',action='store_true');p.add_argument('--portable-benchmark',action='store_true',help='benchmark with portable flags');p.add_argument('--rows',type=int,default=2_000_000)
+    p.add_argument('--benchmark-backend',choices=['c','llvm'],default='llvm',help='backend used in the six C comparison workloads');p.add_argument('--benchmark',action='store_true');p.add_argument('--portable-benchmark',action='store_true',help='benchmark with portable flags');p.add_argument('--rows',type=int,default=2_000_000)
     p.add_argument('--skip-sanitizers',action='store_true');p.add_argument('--leak-check',action='store_true',help='enable LeakSanitizer when supported')
     p.add_argument('--production',action='store_true',help='also assess readiness for official release packaging (all native targets, live integrations and review)')
     p.add_argument('--verbose',action='store_true',help='print full test logs')
@@ -71,9 +71,9 @@ def main():
             (args.report.parent/'qualification-sanitizers.log').write_text(sanlog)
     if args.benchmark or args.portable_benchmark:
         print('Running six C-comparison benchmark workloads…',flush=True)
-        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds','11','--json',str(args.report.parent/'qualification-benchmarks.json')]+(['--portable'] if args.portable_benchmark else []),timeout=900)
+        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds','11','--backend',args.benchmark_backend,'--json',str(args.report.parent/'qualification-benchmarks.json')]+(['--portable'] if args.portable_benchmark else []),timeout=900)
         (args.report.parent/'qualification-benchmarks.log').write_text(m.stdout+m.stderr)
-        evidence['benchmarks']='passed' if m.returncode==0 else 'failed'
+        evidence['benchmarks']='passed' if m.returncode==0 else 'failed';evidence['benchmark_backend']=args.benchmark_backend
     # Global readiness is kept in a machine-readable receipt, separate from
     # local results. An exact-source bundled receipt can be combined with target
     # and integration evidence; the official packager enforces same-run CI provenance.

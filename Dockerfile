@@ -1,5 +1,5 @@
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential libcurl4 libsqlite3-0 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential clang openssh-client libcurl4 libsqlite3-0 ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/aevrix
 COPY native/ native/
 COPY runtime/ runtime/

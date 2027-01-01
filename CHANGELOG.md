@@ -1,3 +1,42 @@
+## 1.0.0 — compiler revision 10
+
+- Native develop/evolve workflows: write, compiler-check, review, revise, and record an advisory review report.
+- Optional reviewer model; bounded calls, strict review verdict protocol and last-checked-draft retention on rejected revisions.
+- Optional trusted-program paired comparison harness: identical release builds, test-case output checks, randomized samples and reproducible JSON measurements.
+- Twelve additional regression checks (eight native AI workflow checks and four comparison-harness checks).
+
+## 1.0.0 — compiler revision 9
+
+- Native autocode, fix and improve commands with bounded compiler-diagnostic repair loops.
+- Read-only code review and optimization suggestions, explicit module context and benchmark data.
+- In-memory project checking using the standard compiler importer; no model-directed filesystem access, execution or in-place edits.
+- Twelve deterministic workflow regression tests covering both model API formats.
+
+## 1.0.0 — compiler revision 8
+
+- Adaptive cache-line-aligned non-temporal stores for large x86-64 maps, with bounded prefix/tail and a publication fence.
+- Cache-line-aware parallel map partitions on all supported targets and a bounded reusable Linux worker pool.
+- Ordered SIMD strict floating-point reductions; no reassociation or contraction.
+- Fuse additive integer reductions modulo 2^64; lazy zero-arm masks and target-selected integer multiply vectorization.
+- Benchmark comparisons with previous direct LLVM builds and four new regression tests.
+
+## 1.0.0 — compiler revision 7
+
+- Native distributed u64 map and single sum/count execution, with bounded chunks, multiple concurrent processes, SSH remote hosts and atomic map output.
+
+- Direct LLVM IR lowering for typed array maps and reductions, with shared expression DAGs, explicit SIMD lanes and scalar tails.
+- Native LLVM C API object generation on Linux; Clang IR driver on macOS and Windows.
+- Checked C ABI, lazy division control flow and ordered strict floating-point reductions.
+- Inspect IR with `emit-ir`; compare LLVM, C-emitted Aevrix and C with paired benchmarks.
+- Eight backend regression tests for widths, parity, ABI, odd sizes, strict and relaxed floating point, concurrency and hybrid executable builds.
+
+## 1.0.0 — performance revision 6
+
+- Eliminate redundant retain/release for owned expression transfers.
+- Preserve exact-order strict dot reductions while scheduling independent products.
+- Synchronous system worker dispatch on macOS and Windows; unchanged POSIX pthread lifecycle.
+- Same-round previous-compiler benchmark comparisons and new ownership workloads.
+
 # Language revision 5
 
 - Native value-copy records with deterministic managed-field ownership.

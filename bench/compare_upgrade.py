@@ -21,6 +21,20 @@ fn main()->void{
  for(i in range(0,n)){state=state*6364136223846793005+1;acc=acc+bit_count(state)+bit_clz(state)+bit_ctz(state);}
  let elapsed=monotonic_ns()-start;print(acc);print(elapsed);
 }''',
+'owned_return': '''fn create(x:u64)->u64s { return [x,x+1,x+2]; }
+fn main()->void{
+ let n=parse_u64(arg(1));var acc=0;
+ let start=monotonic_ns();
+ for(i in range(n)){let a=create(i);acc+=a[0]+a[2];}
+ let elapsed=monotonic_ns()-start;print(acc);print(elapsed);
+}''',
+'owned_record': '''struct Item { value:u64, text:str }
+fn make(x:u64)->Item { return Item(x,to_str(x)); }
+fn main()->void {
+ let n=parse_u64(arg(1));var acc=0;let start=monotonic_ns();
+ for(i in range(n)){var item=make(i);item.text=to_str(i+1);acc+=item.value+len(item.text);}
+ let elapsed=monotonic_ns()-start;print(acc);print(elapsed);
+}''',
 'u64_sort': '''fn main()->void{
  let n=parse_u64(arg(1));let a=array_u64(n);var state=1234567;
  for(i in range(0,n)){state=state*6364136223846793005+1;a[i]=state;}

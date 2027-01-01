@@ -1,0 +1,15 @@
+{
+  "source": "User-provided benchmark output, revision 6; not independently rerun",
+  "cpu_arch": "arm64", "os": "macOS-15.5-arm64-arm-64bit-Mach-O",
+  "compiler": "Apple clang version 17.0.0 (clang-1700.0.13.5)",
+  "flags": ["-std=c11","-O3","-ffp-contract=off","-fPIC","-pthread"],
+  "rows": 5000000, "rounds": 21,
+  "matched_median_ms": {
+    "filtered_revenue": {"aevrix_4_workers": 1.302708,"c_4_workers":1.336584},
+    "moments": {"aevrix_4_workers":0.372708,"c_4_workers":0.391375},
+    "integer_mix":{"aevrix_4_workers":0.570125,"c_4_workers":0.5885},
+    "dot_strict":{"aevrix_serial":3.444625,"c_serial":3.432},
+    "dot_relaxed":{"aevrix_4_workers":0.634583,"c_4_workers":0.652208},
+    "array_map":{"aevrix_4_workers":1.0085,"c_4_workers":1.031}
+  }
+}

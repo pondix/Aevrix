@@ -1,0 +1,14 @@
+{
+  "source_sha256": "6bca8593504ca7bf0f88e802fdda7071ebee0031255b8d60c3c4fea230d47980",
+  "compiler_revision": 8,
+  "backend": "c",
+  "threads": 4,
+  "rows": 1048579,
+  "repeated_calls": 10,
+  "correctness": "all elements checked on every call",
+  "address_undefined": "passed",
+  "leak": "environment_blocked",
+  "leak_diagnostic": "LeakSanitizer reported that it does not work under ptrace in this execution environment",
+  "driver": "#include \"pool-sanitize.h\"\n#include <stdlib.h>\n#include <stdio.h>\nint main(void){\n    size_t n=1048579;\n    uint64_t *a=malloc(n*sizeof(*a)),*b=malloc(n*sizeof(*b)),*out=malloc(n*sizeof(*out));\n    if(!a||!b||!out)return 1;\n    for(size_t i=0;i<n;i++){a[i]=i*17;b[i]=i*31+1;}\n    for(int round=0;round<10;round++){\n        if(av_mix(a,n,b,n,out,n))return 2;\n        for(size_t i=0;i<n;i++)if(out[i]!=(a[i]^b[i])*UINT64_C(3))return 3;\n    }\n    free(a);free(b);free(out);\n    puts(\"Pooled map sanitizer check passed\");return 0;\n}\n",
+  "recorded_utc": "2026-12-31T16:28:14.006638+00:00"
+}

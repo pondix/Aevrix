@@ -15,7 +15,7 @@ set "ACTUAL="
 if exist "%EXE%" for /f "delims=" %%h in ('""%EXE%" --host" 2^>nul') do set "ACTUAL=%%h"
 if not defined ACTUAL goto bootstrap
 if not "%ACTUAL%"=="%EXPECT%" goto bootstrap
-"%EXE%" --version 2>nul | findstr /X /L /C:"1.0.0 (native C++ frontend; language revision 5)" >nul
+"%EXE%" --version 2>nul | findstr /X /L /C:"1.0.0 (native C++ frontend; language revision 10)" >nul
 if errorlevel 1 goto bootstrap
 goto run
 :bootstrap

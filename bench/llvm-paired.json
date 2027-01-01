@@ -1,0 +1,111 @@
+{
+  "cpu_arch": "x86_64",
+  "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fPIC",
+    "-march=native",
+    "-pthread"
+  ],
+  "rows": 5000000,
+  "rounds": 31,
+  "results": {
+    "filtered_revenue": {
+      "median_ms": {
+        "Aevrix": 9.011006,
+        "Aevrix 4 workers": 4.727773,
+        "C 4 workers": 6.332963,
+        "C reused 4 workers": 5.08524,
+        "C hand-fused": 10.455537,
+        "C materialized": 20.548994,
+        "Previous Aevrix": 9.274153,
+        "Previous Aevrix 4 workers": 4.866633
+      },
+      "checksum": 1545916787894
+    },
+    "moments": {
+      "median_ms": {
+        "Aevrix": 2.11888,
+        "Aevrix 4 workers": 1.201483,
+        "C 4 workers": 1.261807,
+        "C reused 4 workers": 0.938978,
+        "C hand-fused": 2.069657,
+        "C separate": 4.186323,
+        "Previous Aevrix": 2.032885,
+        "Previous Aevrix 4 workers": 1.280642
+      },
+      "checksum": 16661476658624432
+    },
+    "integer_mix": {
+      "median_ms": {
+        "Aevrix": 4.127989,
+        "Aevrix 4 workers": 1.686198,
+        "C 4 workers": 1.983803,
+        "C reused 4 workers": 1.53584,
+        "C hand-fused": 4.329276,
+        "Previous Aevrix": 3.971139,
+        "Previous Aevrix 4 workers": 1.74493
+      },
+      "checksum": 4016931565550934133
+    },
+    "dot_strict": {
+      "median_ms": {
+        "Aevrix strict": 6.930356,
+        "C strict": 7.151686,
+        "Previous Aevrix strict": 7.670546
+      },
+      "checksum": 1250501.2173814408
+    },
+    "dot_relaxed": {
+      "median_ms": {
+        "Aevrix relaxed": 4.361118,
+        "Aevrix relaxed 4 workers": 2.437859,
+        "C relaxed": 4.431332,
+        "C relaxed 4 workers": 2.491163,
+        "C relaxed reused 4 workers": 2.320934,
+        "Previous Aevrix relaxed": 4.428372,
+        "Previous Aevrix relaxed 4 workers": 2.186096
+      },
+      "checksum": 1250501.2173813654,
+      "relative_tolerance": 1e-10
+    },
+    "array_map": {
+      "median_ms": {
+        "Aevrix": 7.838273,
+        "Aevrix 4 workers": 3.996083,
+        "C hand-fused": 13.210548,
+        "C 4 workers": 5.973849,
+        "C reused 4 workers": 4.78373,
+        "C materialized": 22.86055,
+        "Previous Aevrix": 12.454695,
+        "Previous Aevrix 4 workers": 5.517589
+      },
+      "checksum": [
+        177753,
+        31659,
+        271284
+      ],
+      "correctness": "all output elements verified before timing; three sampled elements checked per timed call"
+    }
+  },
+  "relaxed_flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fPIC",
+    "-march=native",
+    "-ffast-math",
+    "-pthread"
+  ],
+  "note": "Synthetic data; randomized order, median wall-clock; C baseline uses the stated C compiler and flags; direct LLVM leaves use the stated LLVM engine and O3 pipeline. Distinct toolchains are disclosed. Non-fused or single-thread C is not a language ceiling.",
+  "parallel_comparison": "Regular C launches workers per call; C reused uses a persistent Linux worker group or native macOS/Windows OS pool. Aevrix revision 8 uses the reusable dispatch path. Warm-up calls precede randomized timing. Compare both C baselines; the faster is the stronger comparison.",
+  "aevrix_backend": "llvm",
+  "llvm_vector_width": "auto",
+  "llvm_engine": "libLLVM-19.so (native LLVM C API)",
+  "flags_scope": "C baseline and C wrappers; direct LLVM IR carries its own integer and floating-point semantics",
+  "previous_compiler": "aevc-r7",
+  "previous_backend": "llvm"
+}

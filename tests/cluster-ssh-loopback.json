@@ -1,0 +1,16 @@
+{
+  "compiler_revision": 8,
+  "source_sha256": "6bca8593504ca7bf0f88e802fdda7071ebee0031255b8d60c3c4fea230d47980",
+  "transport": "OpenSSH TCP loopback",
+  "nodes": 3,
+  "physical_hosts": 1,
+  "shards": 5,
+  "rows": 10000,
+  "expected": 100010000,
+  "actual": 100010000,
+  "host_key_verification": "strict",
+  "authentication": "temporary Ed25519 keys",
+  "result": "passed",
+  "recorded_utc": "2026-12-31T16:27:33.444200+00:00",
+  "note": "Three aliases and distinct SSH sessions to one local sshd; not a multi-host scaling benchmark."
+}

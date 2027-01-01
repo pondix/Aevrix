@@ -2,6 +2,8 @@
 #define NOMINMAX
 #endif
 #include "kernel.hpp"
+#include "llvm_ir.hpp"
+#include "llvm_native.hpp"
 #include "embedded_runtime.hpp"
 #include "ai.hpp"
 #include "docs.hpp"
@@ -95,26 +97,35 @@ inline void replace_file(const fs::path& from,const fs::path& to){
 #endif
 }
 struct Config{
-    S cmd,cc,target="host";Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0;bool native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
+    S cmd,cc,target="host",backend="c",llvm_cc;Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0,llvm_width=0;bool native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
 };
 inline void help(){std::cout<<"Aevrix native compiler "<<VERSION<<"\n"
     "Usage: aevc check SOURCE [--kernels FILE]\n"
     "       aevc emit SOURCE [-o FILE.c] [--threads N] [--kernels FILE]\n"
+    "       aevc emit-ir KERNEL [-o FILE.ll] [--llvm-vector-width auto|1|2|4|8]\n"
     "       aevc build SOURCE [-o PROGRAM] [--release|--native] [--threads N]\n"
     "          [--cc COMMAND] [--target OS] [--kernels FILE] [--lto]\n"
     "          [--fast-math] [--sanitize|--ubsan]\n"
+    "          [--backend c|llvm] [--llvm-cc COMMAND] [--llvm-vector-width auto|1|2|4|8]\n"
     "       aevc run SOURCE [--release] [-- PROGRAM_ARGS...]\n"
     "       aevc ai --help\n"
     "       aevc docs [--port N] [--root website]\n"
     "       aevc stdlib\n"
     "       aevc pkg --help\n"
-    "       aevc --host | --version\n"
-    "Native frontend: no Python required. C11 backend uses a GCC/Clang toolchain.\n";}
+    "       aevc cluster --help\n"
+    "       aevc --host | --version | --llvm-info\n"
+    "Native frontend: no Python required. Default C11 backend; optional direct LLVM compute kernels.\n";}
 inline Config parse_args(int argc,char** argv){
-    Config c;require(argc>=2,"missing command; use --help");c.cmd=argv[1];require(is(c.cmd,{"check","emit","build","run"}),"unknown command "+c.cmd);
+    Config c;require(argc>=2,"missing command; use --help");c.cmd=argv[1];require(is(c.cmd,{"check","emit","emit-ir","build","run"}),"unknown command "+c.cmd);if(c.cmd=="emit-ir")c.backend="llvm";
     for(int i=2;i<argc;i++){S v=argv[i];auto value=[&](){require(i+1<argc,"missing value for "+v);return S(argv[++i]);};
         if(v=="--"){require(c.cmd=="run"&&!c.source.empty(),"-- program arguments require run and source");while(++i<argc)c.program_args.push_back(argv[i]);break;}
-        if(is(v,{"-o","--out"})){require(is(c.cmd,{"build","emit"}),"output is only valid for build or emit");c.out=fs::u8path(value());}
+        if(is(v,{"-o","--out"})){require(is(c.cmd,{"build","emit","emit-ir"}),"output is only valid for build or emit");c.out=fs::u8path(value());}
+        else if(v=="--backend"){require(is(c.cmd,{"build","run"}),"--backend requires build or run");c.backend=value();require(is(c.backend,{"c","llvm"}),"backend must be c or llvm");}
+        else if(v=="--llvm-cc"){require(is(c.cmd,{"build","run"}),"--llvm-cc requires build or run");c.llvm_cc=value();}
+        else if(v=="--llvm-vector-width"){
+            require(is(c.cmd,{"build","run","emit-ir"}),"--llvm-vector-width requires build, run or emit-ir");
+            S w=value();require(is(w,{"auto","1","2","4","8"}),"LLVM vector width must be auto, 1, 2, 4 or 8");c.llvm_width=w=="auto"?0:unsigned(std::stoul(w));
+        }
         else if(v=="--kernels")c.kernels.push_back(fs::u8path(value()));
         else if(v=="--threads"){S s=value();unsigned n=0;auto p=std::from_chars(s.data(),s.data()+s.size(),n);require(p.ec==std::errc()&&p.ptr==s.data()+s.size()&&n>=1&&n<=32,"threads must be 1..32");c.threads=n;}
         else if(v=="--fast-math"){require(c.cmd!="check","fast-math requires emit or build");c.relaxed=true;}
@@ -135,6 +146,11 @@ inline Config parse_args(int argc,char** argv){
         c.cc="cc";
 #endif
     }
+    require(c.backend=="llvm"||(!c.llvm_width&&c.llvm_cc.empty()),"LLVM options require --backend llvm");
+    if(c.backend=="llvm"){
+        require(c.target==platform(),"LLVM backend currently requires the host target");
+        require(!c.sanitize&&!c.ubsan&&!c.lto,"LLVM backend does not support sanitizer or LTO flags; use --backend c for those checks");
+    }
     if(c.release){require(!c.sanitize&&!c.ubsan,"--release and sanitizers are mutually exclusive");c.native=true;if(!c.threads)c.threads=std::min(4u,std::max(1u,std::thread::hardware_concurrency()));}
     if(!c.threads)c.threads=1;return c;
 }
@@ -151,12 +167,33 @@ inline Lines flags(const Config& c){Lines a=command_words(c.cc);append(a,{"-std=
     }if(c.relaxed)a.push_back("-ffast-math");if(c.threads>1&&c.target!="windows")a.push_back("-pthread");if(c.lto)a.push_back("-flto");
     if(c.sanitize||c.ubsan)append(a,{"-O1","-g","-fno-omit-frame-pointer",c.sanitize?"-fsanitize=address,undefined":"-fsanitize=undefined"});return a;
 }
+inline void compile_ir(const Config& c,const S& ir,const fs::path& path,const fs::path& obj){
+    write(path,ir);
+    bool tune=c.native&&!(c.release&&arch()=="arm64");
+#if defined(__linux__)
+    if(c.llvm_cc.empty()){LLVMNative llvm;if(llvm.lib){llvm.emit(ir,obj,tune,arch());return;}}
+#endif
+    S driver=c.llvm_cc.empty()?"clang":c.llvm_cc;
+    Lines args=command_words(driver);append(args,{"-O3","-Wno-override-module","-x","ir","-c",path.string(),"-o",obj.string()});
+    if(c.target!="windows")args.push_back("-fPIC");
+    if(tune)args.push_back(arch()=="arm64"?"-mcpu=native":"-march=native");
+    int rc=execute(args);require(rc==0,"LLVM IR compilation failed; install Clang or specify --llvm-cc COMMAND");
+}
 }
 #include "package.hpp"
+#include "cluster.hpp"
 namespace av {
 inline int main_impl(int argc,char** argv){
+    if(argc==2&&S(argv[1])=="--llvm-info"){
+#if defined(__linux__)
+        LLVMNative llvm;if(llvm.lib){std::cout<<llvm.name<<" (native LLVM C API)\n";return 0;}
+#endif
+        std::cout<<"clang IR driver (install Clang 17+ or specify --llvm-cc)\n";return 0;
+    }
+
     if(argc==2&&S(argv[1])=="--host"){std::cout<<platform()<<"-"<<arch()<<"\n";return 0;}
-    if(argc==2&&S(argv[1])=="--version"){std::cout<<VERSION<<" (native C++ frontend; language revision 5)\n";return 0;}if(argc==1||(argc==2&&is(S(argv[1]),{"--help","-h"}))){help();return argc==1?1:0;}
+    if(argc==2&&S(argv[1])=="--version"){std::cout<<VERSION<<" (native C++ frontend; language revision 10)\n";return 0;}if(argc==1||(argc==2&&is(S(argv[1]),{"--help","-h"}))){help();return argc==1?1:0;}
+    if(S(argv[1])=="cluster")return cluster_main(argc,argv);
     if(S(argv[1])=="pkg")return package_main(argc,argv);
     if(S(argv[1])=="ai")return ai_main(argc,argv);
     if(S(argv[1])=="docs")return docs_main(argc,argv);
@@ -164,8 +201,22 @@ inline int main_impl(int argc,char** argv){
     Config c=parse_args(argc,argv);auto project=load_project(c.source);bool kernel=project.kind=="kernel";require(c.cmd!="run"||!kernel,"run requires a standalone general program, not a kernel library");std::set<fs::path> protect=project.files;std::vector<Kernel> kernels;std::set<S> names;
     if(kernel){require(c.kernels.empty(),"--kernels is only valid for fn programs");kernels=KernelParser(project.tokens).parse();}
     else for(auto& path:c.kernels){auto p=load_project(path);require(p.kind=="kernel","--kernels requires kernel declarations");protect.insert(p.files.begin(),p.files.end());for(auto& k:KernelParser(p.tokens).parse()){require(names.insert(k.name).second,"duplicate kernel "+k.name);kernels.push_back(std::move(k));}}
-    S code,header;std::set<S> runtime_units;if(kernel){auto pair=generate_kernels(kernels,c.threads,c.relaxed);code=std::move(pair.first);header=std::move(pair.second);}
-    else{auto expanded=specialize_generics(project.tokens);General g(expanded);S wrapper=attach(g,kernels);if(!kernels.empty())code=generate_kernels(kernels,c.threads,c.relaxed).first;code+=g.generate(wrapper);runtime_units=std::move(g.runtime_units);}
+    for(auto& k:kernels)optimize_additive_reductions(k);
+    bool direct=c.backend=="llvm";S ir;
+    if(direct){
+        require(!kernels.empty(),"LLVM backend currently supports compute kernels; attach them with --kernels, or use --backend c");
+        ir=generate_llvm_ir(kernels,c.relaxed,c.llvm_width);
+        require(ir.find("define hidden void")!=S::npos,"LLVM backend requires at least one array map or reduction");
+    }
+    if(c.cmd=="emit-ir"){
+        require(kernel,"emit-ir requires a kernel source file");
+        if(c.out.empty())c.out=c.source.stem().string()+".ll";
+        c.out=fs::weakly_canonical(fs::absolute(c.out));require(!protect.count(c.out),"output would overwrite source");
+        fs::create_directories(c.out.parent_path());Temp tmp(c.out.parent_path());auto f=tmp.path/"kernel.ll";write(f,ir);replace_file(f,c.out);
+        std::cout<<c.out.string()<<"\n";return 0;
+    }
+    S code,header;std::set<S> runtime_units;if(kernel){auto pair=generate_kernels(kernels,c.threads,c.relaxed,direct);code=std::move(pair.first);header=std::move(pair.second);}
+    else{auto expanded=specialize_generics(project.tokens);General g(expanded);S wrapper=attach(g,kernels);if(!kernels.empty())code=generate_kernels(kernels,c.threads,c.relaxed,direct).first;code+=g.generate(wrapper);runtime_units=std::move(g.runtime_units);}
     require(code.size()<=MAX_C,"generated C exceeds 16 MiB");if(c.cmd=="check"){std::cout<<"OK\n";return 0;}
     fs::path h,parent;
     if(c.cmd=="run")parent=fs::temp_directory_path();
@@ -178,7 +229,7 @@ inline int main_impl(int argc,char** argv){
     if(c.cmd=="emit")replace_file(src,c.out);
     else{
         Lines args=flags(c);
-        if(kernel){args.push_back(c.target=="macos"?"-dynamiclib":"-shared");if(c.target=="windows")args.push_back("-Wl,--export-all-symbols");append(args,{src.string(),"-o",bin.string()});}
+        if(kernel){args.push_back(c.target=="macos"?"-dynamiclib":"-shared");if(c.target=="windows"&&!direct)args.push_back("-Wl,--export-all-symbols");append(args,{src.string(),"-o",bin.string()});}
         else{
             if(runtime_units.count("av_task")){args.push_back("-DAV_ENABLE_TASKS");if(c.target!="windows")args.push_back("-pthread");}
             write(tmp.path/"av_runtime.h",av_runtime_h);
@@ -190,6 +241,7 @@ inline int main_impl(int argc,char** argv){
             append(args,{"-lm","-o",bin.string()});
             if(is(c.target,{"linux","android","illumos"}))args.push_back("-ldl");
         }
+        if(direct){auto object=tmp.path/"kernels.o";compile_ir(c,ir,tmp.path/"kernels.ll",object);args.push_back(object.string());}
         int rc=execute(args);require(rc==0,"native backend failed (exit "+std::to_string(rc)+")");
         if(c.cmd=="run"){Lines run{bin.string()};append(run,c.program_args);return execute(run);}
         replace_file(bin,c.out);

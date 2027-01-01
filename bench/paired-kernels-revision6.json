@@ -1,0 +1,100 @@
+{
+  "cpu_arch": "x86_64",
+  "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fPIC",
+    "-march=native",
+    "-pthread"
+  ],
+  "rows": 2000000,
+  "rounds": 21,
+  "results": {
+    "filtered_revenue": {
+      "median_ms": {
+        "Aevrix": 2.161145,
+        "Aevrix 4 workers": 1.474405,
+        "C 4 workers": 2.963503,
+        "C hand-fused": 2.123206,
+        "C materialized": 6.063991,
+        "Previous Aevrix": 2.066069,
+        "Previous Aevrix 4 workers": 1.376454
+      },
+      "checksum": 618642440717
+    },
+    "moments": {
+      "median_ms": {
+        "Aevrix": 1.370007,
+        "Aevrix 4 workers": 0.955175,
+        "C 4 workers": 1.433491,
+        "C hand-fused": 1.047612,
+        "C separate": 2.124079,
+        "Previous Aevrix": 1.932554,
+        "Previous Aevrix 4 workers": 0.7073
+      },
+      "checksum": 6663919929779638
+    },
+    "integer_mix": {
+      "median_ms": {
+        "Aevrix": 1.692842,
+        "Aevrix 4 workers": 0.865597,
+        "C 4 workers": 1.055855,
+        "C hand-fused": 1.620307,
+        "Previous Aevrix": 1.766308,
+        "Previous Aevrix 4 workers": 1.267405
+      },
+      "checksum": 5777608429899774677
+    },
+    "dot_strict": {
+      "median_ms": {
+        "Aevrix strict": 2.147999,
+        "C strict": 2.69385,
+        "Previous Aevrix strict": 2.468822
+      },
+      "checksum": 500394.7692345327
+    },
+    "dot_relaxed": {
+      "median_ms": {
+        "Aevrix relaxed": 2.426236,
+        "Aevrix relaxed 4 workers": 1.655513,
+        "C relaxed": 2.263625,
+        "C relaxed 4 workers": 2.037704,
+        "Previous Aevrix relaxed": 2.358831,
+        "Previous Aevrix relaxed 4 workers": 2.307556
+      },
+      "checksum": 500394.76923450915,
+      "relative_tolerance": 1e-10
+    },
+    "array_map": {
+      "median_ms": {
+        "Aevrix": 3.554551,
+        "Aevrix 4 workers": 1.935402,
+        "C hand-fused": 3.668829,
+        "C 4 workers": 2.414171,
+        "C materialized": 10.102286,
+        "Previous Aevrix": 3.982922,
+        "Previous Aevrix 4 workers": 2.529102
+      },
+      "checksum": [
+        177753,
+        111453,
+        74064
+      ],
+      "correctness": "all output elements verified before timing; three sampled elements checked per timed call"
+    }
+  },
+  "relaxed_flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fPIC",
+    "-march=native",
+    "-ffast-math",
+    "-pthread"
+  ],
+  "note": "Synthetic data; randomized order, median wall-clock; matching native backend flags within each workload; non-fused or single-thread C is not a language ceiling.",
+  "previous_compiler": "aevc-before"
+}

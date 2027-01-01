@@ -1,5 +1,6 @@
 #pragma once
 #include "general.hpp"
+#include "worker_pool.hpp"
 namespace av {
 struct Node{S op,ty,value;bool vec=false,red=false;std::vector<size_t> args;};
 struct Kernel{S name,result;std::vector<Param> args;std::vector<Node> nodes;size_t root=0;};
@@ -51,6 +52,30 @@ struct KernelParser:ParserBase{
 using Subs=std::map<size_t,S>;
 inline S ktype(const S& t){return types.at(t);}
 inline bool mapresult(const Kernel& k){return k.nodes[k.root].vec;}
+// Fold additive u64 reductions into one rolling accumulator. Modular
+// arithmetic is associative; floating-point reductions are never rewritten.
+inline void optimize_additive_reductions(Kernel& k){
+    if(k.result!="u64"||mapresult(k)||k.nodes[k.root].op!="+"||
+       std::any_of(k.nodes.begin(),k.nodes.end(),[](const Node& n){return n.ty=="f64";}))return;
+    std::vector<size_t> inputs;std::set<size_t> sums;
+    std::function<bool(size_t,size_t)> collect=[&](size_t id,size_t depth){
+        if(depth>=512)return false;
+        const Node& n=k.nodes[id];
+        if(n.op=="+"&&n.ty=="u64"&&!n.vec&&n.red)return collect(n.args[0],depth+1)&&collect(n.args[1],depth+1);
+        if(n.op!="sum"||n.ty!="u64"||!sums.insert(id).second)return false;
+        inputs.push_back(n.args[0]);return true;
+    };
+    if(!collect(k.root,0)||inputs.size()<2||inputs.size()+k.nodes.size()>MAX_TOKENS)return;
+    while(inputs.size()>1){
+        std::vector<size_t> combined;
+        for(size_t i=0;i<inputs.size();i+=2){
+            if(i+1==inputs.size()){combined.push_back(inputs[i]);continue;}
+            combined.push_back(k.nodes.size());k.nodes.push_back({"+" ,"u64","",true,false,{inputs[i],inputs[i+1]}});
+        }
+        inputs=std::move(combined);
+    }
+    k.root=k.nodes.size();k.nodes.push_back({"sum","u64","",false,true,{inputs[0]}});
+}
 inline S paramdecl(const Kernel& k){Lines p;for(size_t i=0;i<k.args.size();i++){auto& x=k.args[i];if(x.vec)append(p,{"const "+ktype(x.ty)+" *p"+num(i),"size_t n"+num(i)});else p.push_back(ktype(x.ty)+" p"+num(i));}p.push_back(ktype(k.result)+" *out");if(mapresult(k))p.push_back("size_t nout");return join(p,", ");}
 inline S emit_expr(const Kernel& k,size_t id,const Subs& subs,Subs& memo,size_t depth=0){
     require(depth<512,"kernel expression nesting exceeds limit");if(subs.count(id))return subs.at(id);if(memo.count(id))return memo.at(id);auto& n=k.nodes[id];S out;
@@ -76,15 +101,56 @@ inline Lines iteration(const Kernel& k,const Subs& reds,bool map){
     else for(auto& [id,n]:reds)code.push_back(n+" += "+emit_expr(k,k.nodes[id].args[0],sub)+";");
     return code;
 }
-inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsigned threads,bool relaxed){
+// Strict floating-point dot reductions keep the addition order intact. Two
+// independent products can be scheduled together without allowing reassociation.
+inline Lines kernel_loop(const Kernel& k,const Subs& reds,bool map,bool relaxed,const S& len){
+    Lines out;
+    if(!map&&!relaxed&&reds.size()==1){
+        auto [id,r]=*reds.begin();auto& red=k.nodes[id];
+        auto& expr=k.nodes[red.args[0]];
+        if(red.ty=="f64"&&expr.op=="*"&&expr.vec&&expr.args.size()==2&&
+           std::all_of(expr.args.begin(),expr.args.end(),[&](size_t a){return k.nodes[a].op=="param"&&k.nodes[a].vec;})){
+            S x="p"+k.nodes[expr.args[0]].value,y="p"+k.nodes[expr.args[1]].value;
+            append(out,{"size_t i=0;","for (; "+len+"-i >= 2; i+=2) {",
+                "    double p_first = "+x+"[i] * "+y+"[i];",
+                "    double p_second = "+x+"[i+1] * "+y+"[i+1];",
+                "    "+r+" += p_first;","    "+r+" += p_second;","}",
+                "for (; i<"+len+"; ++i) {"});
+            append(out,indent(iteration(k,reds,map)));out.push_back("}");return out;
+        }
+    }
+    out.push_back("for (size_t i=0; i<"+len+"; ++i) {");append(out,indent(iteration(k,reds,map)));out.push_back("}");
+    return out;
+}
+inline S ir_symbol(const Kernel& k){return "av_ir_leaf_"+k.name;}
+inline S ir_declaration(const Kernel& k,const Subs& reds,bool map){
+    Lines a;
+    for(size_t i=0;i<k.args.size();++i){auto& p=k.args[i];a.push_back(p.vec?"const "+ktype(p.ty)+" *":p.ty=="bool"?"uint64_t":ktype(p.ty));}
+    a.push_back("size_t");if(map)a.push_back(ktype(k.result)+" *");
+    else for(auto& [id,r]:reds)a.push_back(ktype(k.nodes[id].ty)+" *");
+    return "extern void "+ir_symbol(k)+"("+join(a,", ")+");";
+}
+inline S ir_call(const Kernel& k,const Subs& reds,bool map,const S& len){
+    Lines a;for(size_t i=0;i<k.args.size();++i)a.push_back("p"+num(i));a.push_back(len);
+    if(map)a.push_back("out");else for(auto& [id,r]:reds)a.push_back("&"+r);
+    return ir_symbol(k)+"("+join(a,", ")+");";
+}
+inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsigned threads,bool relaxed,bool llvm=false){
     require(threads>=1&&threads<=32,"threads must be 1..32");uint64_t hash=1469598103934665603ull;for(auto& k:kernels)for(unsigned char c:k.name){hash^=c;hash*=1099511628211ull;}
     S guard="AEVRIX_API_"+std::to_string(hash);Lines status={"#ifndef AEVRIX_STATUS_DEFINED","#define AEVRIX_STATUS_DEFINED","enum { AV_OK = 0, AV_NULL = 1, AV_LENGTH = 2, AV_OVERLAP = 3, AV_RANGE = 4 };","#endif"};
     Lines header={"/* Generated by Aevrix native compiler. */","#ifndef "+guard,"#define "+guard,"#include <stddef.h>","#include <stdint.h>","#include <stdbool.h>","#ifdef __cplusplus","extern \"C\" {","#endif"};append(header,status);
     Lines code={"/* Aevrix native compiler C11 backend. */","#include <stddef.h>","#include <stdint.h>","#include <stdbool.h>"};append(code,status);
-    if(threads>1)append(code,{"#ifdef _WIN32","#define WIN32_LEAN_AND_MEAN","#include <windows.h>","typedef HANDLE av_thread;","#else","#include <pthread.h>","typedef pthread_t av_thread;","#endif","#include <stdlib.h>"});
+    if(llvm)append(code,{"#ifdef _WIN32","#define AV_PUBLIC_KERNEL __declspec(dllexport)","#else","#define AV_PUBLIC_KERNEL","#endif"});
+    if(threads>1)append(code,{"#ifdef _WIN32","#define WIN32_LEAN_AND_MEAN","#include <windows.h>",
+        "#define AV_MIN_WORKER_ROWS 65536u","#elif defined(__APPLE__)","#include <dispatch/dispatch.h>","#define AV_MIN_WORKER_ROWS 65536u",
+        "#else","#include <pthread.h>","typedef pthread_t av_thread;","#define AV_MIN_WORKER_ROWS 262144u","#endif","#include <stdlib.h>"});
+    if(threads>1&&std::any_of(kernels.begin(),kernels.end(),[&](const Kernel& k){
+        auto r=reductions(k);return mapresult(k)||(!r.empty()&&std::all_of(r.begin(),r.end(),[&](const auto& pair){auto t=k.nodes[pair.first].ty;return t=="u64"||(t=="f64"&&relaxed);}));
+    }))code.push_back(linux_worker_pool(threads));
     if(std::any_of(kernels.begin(),kernels.end(),mapresult))append(code,{"static bool av_ranges_overlap(const void *p,size_t a,const void *q,size_t b) {","    if(!a||!b) return false;","    uintptr_t x=(uintptr_t)p,y=(uintptr_t)q;","    return x<=y ? y-x<a : x-y<b;","}"});
     for(auto& k:kernels){
         S sig="int av_"+k.name+"("+paramdecl(k)+")";header.push_back(sig+";");auto reds=reductions(k);bool map=mapresult(k);std::vector<size_t> vs;for(size_t i=0;i<k.args.size();i++)if(k.args[i].vec)vs.push_back(i);
+        bool direct=llvm&&(map||!reds.empty());if(direct)code.push_back(ir_declaration(k,reds,map));
         bool parallel=threads>1&&(map||(!reds.empty()&&std::all_of(reds.begin(),reds.end(),[&](auto& r){auto t=k.nodes[r.first].ty;return t=="u64"||(t=="f64"&&relaxed);})));
         S job="avjob_"+k.name,worker="avworker_"+k.name,n=vs.empty()?"0":"n"+num(vs[0]);
         bool needs_worker=map||parallel;
@@ -94,19 +160,54 @@ inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsign
             append(code,{"} "+job+";","static void *"+worker+"(void *raw) {","    "+job+" *j=raw;"});
             for(size_t i=0;i<k.args.size();i++){auto& p=k.args[i];code.push_back("    "+S(p.vec?"const ":"")+ktype(p.ty)+(p.vec?" *":" ")+"p"+num(i)+"=j->p"+num(i)+";");}
             if(map)code.push_back("    "+ktype(k.result)+" *restrict out=j->out;");else for(auto& [id,r]:reds)code.push_back("    "+ktype(k.nodes[id].ty)+" "+r+" = 0;");
-            code.push_back("    for (size_t i=0; i<j->len; ++i) {");append(code,indent(indent(iteration(k,reds,map))));code.push_back("    }");
+            if(direct)code.push_back("    "+ir_call(k,reds,map,"j->len"));else append(code,indent(kernel_loop(k,reds,map,relaxed,"j->len")));
             if(!map)for(auto& [id,r]:reds)code.push_back("    j->"+r+" = "+r+";");
-            append(code,{"    return NULL;","}"});if(parallel)append(code,{"#ifdef _WIN32","static DWORD WINAPI "+worker+"_win(LPVOID raw) { "+worker+"(raw); return 0; }","#endif"});
+            append(code,{"    return NULL;","}"});if(parallel)append(code,{"#ifdef _WIN32",
+                "static VOID CALLBACK "+worker+"_win(PTP_CALLBACK_INSTANCE instance, PVOID raw, PTP_WORK work) { (void)instance; (void)work; "+worker+"(raw); }",
+                "#elif defined(__APPLE__)",
+                "static void "+worker+"_apple(void *raw, size_t index) { "+worker+"(&(("+job+" *)raw)[index]); }","#endif"});
         }
-        code.push_back(sig+" {");
+        code.push_back((llvm?"AV_PUBLIC_KERNEL ":"")+sig+" {");
         if(map)append(code,{"    if (nout != "+n+") return AV_LENGTH;","    if (nout && !out) return AV_NULL;","    if (nout > SIZE_MAX/sizeof(*out)) return AV_RANGE;"});else code.push_back("    if (!out) return AV_NULL;");
         for(size_t i:vs){S idx=num(i),ni="n"+idx,pi="p"+idx;if(i!=vs[0])code.push_back("    if ("+ni+" != "+n+") return AV_LENGTH;");
             append(code,{"    if ("+ni+" && !"+pi+") return AV_NULL;","    if ("+ni+" > SIZE_MAX/sizeof(*"+pi+")) return AV_RANGE;"});if(map)code.push_back("    if (av_ranges_overlap(out,nout*sizeof(*out),"+pi+","+ni+"*sizeof(*"+pi+"))) return AV_OVERLAP;");}
         if(map)code.push_back("    if (!nout) return AV_OK;");else for(auto& [id,r]:reds)code.push_back("    "+ktype(k.nodes[id].ty)+" "+r+" = 0;");
         auto populate=[&](S dest,bool offset,S pad){for(size_t i=0;i<k.args.size();i++)code.push_back(pad+dest+".p"+num(i)+"=p"+num(i)+(k.args[i].vec&&offset?" + offset":"")+";");if(map)code.push_back(pad+dest+".out=out"+(offset?" + offset":"")+";");};
-        if(parallel){S th=num(threads);append(code,{"    if ("+n+" >= "+num(threads*262144)+"u) {","        "+job+" jobs["+th+"];","        av_thread tids["+th+"];","        bool started["+th+"]={false};","        size_t base="+n+"/"+th+",rem="+n+"%"+th+",offset=0;","        for(size_t j=0;j<"+th+";++j) {","            jobs[j].len=base+(j<rem);"});populate("jobs[j]",true,"            ");append(code,{"            offset+=jobs[j].len;","        }","        for(size_t j=1;j<"+th+";++j) {","#ifdef _WIN32","            tids[j]=CreateThread(NULL,0,"+worker+"_win,&jobs[j],0,NULL);","            if(tids[j]) started[j]=true; else "+worker+"(&jobs[j]);","#else","            if(pthread_create(&tids[j],NULL,"+worker+",&jobs[j])==0) started[j]=true; else "+worker+"(&jobs[j]);","#endif","        }","        "+worker+"(&jobs[0]);","        for(size_t j=0;j<"+th+";++j) {","#ifdef _WIN32","            if(started[j]) { if(WaitForSingleObject(tids[j],INFINITE)!=WAIT_OBJECT_0) abort(); CloseHandle(tids[j]); }","#else","            if(started[j] && pthread_join(tids[j],NULL)!=0) abort();","#endif"});if(!map)for(auto& [id,r]:reds)code.push_back("            "+r+" += jobs[j]."+r+";");code.push_back("        }");if(map)append(code,{"        return AV_OK;","    }"});else code.push_back("    } else {");}
+        if(parallel){
+            S th=num(threads);
+            append(code,{"    if ("+n+" >= "+th+"u * AV_MIN_WORKER_ROWS) {","        "+job+" jobs["+th+"];",
+                "        size_t base="+n+"/"+th+",rem="+n+"%"+th+",offset=0;",
+                "        for(size_t j=0;j<"+th+";++j) {",map?"            size_t end=(j+1)*base+((j+1)<rem?(j+1):rem);":"            jobs[j].len=base+(j<rem);"});
+            if(map)append(code,{"            if(j+1<"+th+"u){size_t line=64u/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
+                                "            jobs[j].len=end-offset;"});
+            populate("jobs[j]",true,"            ");
+            append(code,{"            offset+=jobs[j].len;","        }",
+                "#if defined(__APPLE__)",
+                "        dispatch_apply_f("+th+", dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), jobs, "+worker+"_apple);",
+                "#elif defined(_WIN32)",
+                "        PTP_WORK work["+th+"]={NULL};",
+                "        for(size_t j=1;j<"+th+";++j) {",
+                "            work[j]=CreateThreadpoolWork("+worker+"_win,&jobs[j],NULL);",
+                "            if(work[j]) SubmitThreadpoolWork(work[j]); else "+worker+"(&jobs[j]);",
+                "        }","        "+worker+"(&jobs[0]);",
+                "        for(size_t j=1;j<"+th+";++j) if(work[j]) { WaitForThreadpoolWorkCallbacks(work[j],FALSE); CloseThreadpoolWork(work[j]); }",
+                "#else",
+                "#if defined(__linux__)","        if(!av_pool_run("+worker+",jobs,sizeof("+job+"))) {","#endif",
+                "        av_thread tids["+th+"];","        bool started["+th+"]={false};",
+                "        for(size_t j=1;j<"+th+";++j) {",
+                "            if(pthread_create(&tids[j],NULL,"+worker+",&jobs[j])==0) started[j]=true; else "+worker+"(&jobs[j]);",
+                "        }","        "+worker+"(&jobs[0]);",
+                "        for(size_t j=0;j<"+th+";++j) {",
+                "            if(started[j] && pthread_join(tids[j],NULL)!=0) abort();"});
+            append(code,{"        }","#if defined(__linux__)","        }","#endif","#endif"});
+            if(!map){
+                code.push_back("        for(size_t j=0;j<"+th+";++j) {");
+                for(auto& [id,r]:reds)code.push_back("            "+r+" += jobs[j]."+r+";");
+                append(code,{"        }","    } else {"});
+            }else append(code,{"        return AV_OK;","    }"});
+        }
         if(map){code.push_back("    "+job+" one;");code.push_back("    one.len=nout;");populate("one",false,"    ");code.push_back("    "+worker+"(&one);");}
-        else if(!reds.empty()){S pad=parallel?"        ":"    ";code.push_back(pad+"for (size_t i=0; i<"+n+"; ++i) {");for(auto& line:iteration(k,reds,false))code.push_back(pad+"    "+line);code.push_back(pad+"}");if(parallel)code.push_back("    }");}
+        else if(!reds.empty()){S pad=parallel?"        ":"    ";if(direct)code.push_back(pad+ir_call(k,reds,false,n));else for(auto& line:kernel_loop(k,reds,false,relaxed,n))code.push_back(pad+line);if(parallel)code.push_back("    }");}
         if(!map)code.push_back("    *out = "+emit_expr(k,k.root,reds)+";");append(code,{"    return AV_OK;","}"});
         size_t bytes=0;for(auto& line:code)bytes+=line.size()+1;require(bytes<=MAX_C,"generated C exceeds 16 MiB");
     }

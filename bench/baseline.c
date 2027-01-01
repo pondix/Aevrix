@@ -57,6 +57,7 @@ typedef HANDLE bench_thread;
 #include <pthread.h>
 typedef pthread_t bench_thread;
 #endif
+#include "reused_workers.h"
 typedef struct {const uint64_t *a,*b,*r;size_t n;uint64_t wanted,result;} rev_job;
 static void *rev_worker(void *arg) {
     rev_job *j=arg; uint64_t s=0;
@@ -77,6 +78,9 @@ int c_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,const ui
     bench_thread tids[4];bool started[4]={false};rev_job jobs[4];
     size_t base=na/4,rem=na%4,offset=0;
     for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(rev_job){a+offset,b+offset,r+offset,len,wanted,0};offset+=len;}
+#ifdef AEVRIX_BENCH_REUSE
+    if(bench_pool_run(rev_worker,jobs,sizeof(rev_job))){uint64_t total=0;for(size_t j=0;j<4;j++)total+=jobs[j].result;*out=total;return 0;}
+#endif
     for(size_t j=1;j<4;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,rev_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else rev_worker(&jobs[j]);
@@ -110,6 +114,9 @@ int c_moments_parallel4(const uint64_t *a,size_t n,uint64_t *out) {
     bench_thread tids[4];bool started[4]={false};mom_job jobs[4];
     size_t base=n/4,rem=n%4,offset=0;
     for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(mom_job){a+offset,len,0,0};offset+=len;}
+#ifdef AEVRIX_BENCH_REUSE
+    if(bench_pool_run(mom_worker,jobs,sizeof(mom_job))){uint64_t s=0,q=0;for(size_t j=0;j<4;j++){s+=jobs[j].s;q+=jobs[j].q;}*out=s+q;return 0;}
+#endif
     for(size_t j=1;j<4;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,mom_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else mom_worker(&jobs[j]);
@@ -148,6 +155,9 @@ int c_mix_parallel4(const uint64_t *a,size_t n,uint64_t *out){
     bench_thread tids[4];bool started[4]={false};mix_job jobs[4];
     size_t base=n/4,rem=n%4,offset=0;
     for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(mix_job){a+offset,len,0};offset+=len;}
+#ifdef AEVRIX_BENCH_REUSE
+    if(bench_pool_run(mix_worker,jobs,sizeof(mix_job))){uint64_t total=0;for(size_t j=0;j<4;j++)total+=jobs[j].s;*out=total;return 0;}
+#endif
     for(size_t j=1;j<4;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,mix_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else mix_worker(&jobs[j]);
@@ -183,6 +193,9 @@ int c_dot_parallel4(const double *a,size_t na,const double *b,size_t nb,double *
     bench_thread tids[4];bool started[4]={false};dot_job jobs[4];
     size_t base=na/4,rem=na%4,offset=0;
     for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(dot_job){a+offset,b+offset,len,0};offset+=len;}
+#ifdef AEVRIX_BENCH_REUSE
+    if(bench_pool_run(dot_worker,jobs,sizeof(dot_job))){double total=0;for(size_t j=0;j<4;j++)total+=jobs[j].sum;*out=total;return 0;}
+#endif
     for(size_t j=1;j<4;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,dot_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else dot_worker(&jobs[j]);
@@ -230,6 +243,9 @@ int c_map_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,uint
     bench_thread tids[4];bool started[4]={false};map_job jobs[4];
     size_t base=na/4,rem=na%4,offset=0;
     for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(map_job){a+offset,b+offset,out+offset,len};offset+=len;}
+#ifdef AEVRIX_BENCH_REUSE
+    if(bench_pool_run(map_worker,jobs,sizeof(map_job))){return 0;}
+#endif
     for(size_t j=1;j<4;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,map_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else map_worker(&jobs[j]);

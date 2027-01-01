@@ -9,11 +9,13 @@ Run commands from the extracted Aevrix source repository root. Bootstrap once wi
 Start Ollama separately and install a compatible model, then replace MODEL with its actual name. On macOS/Linux:
 ```sh
 export AEVRIX_AI_MODEL='MODEL'
-aevc ai generate "Write a CLI that validates JSON" -o validator.aev
+aevc ai develop "Write a CLI that validates JSON" -o validator.aev
+aevc ai suggest validator.aev --focus "Review error handling"
+aevc ai evolve validator.aev -o validator-improved.aev
 aevc check validator.aev
 aevc build validator.aev -o build/validator --release
 ```
-On Windows PowerShell set `$env:AEVRIX_AI_MODEL = 'MODEL'` and output to `build/validator.exe`. Review AI-generated source before building or running it. AI requests send the entered prompt and code context to the configured endpoint. Do not send secrets. For local or containerized AI development, read the repository's docs/AI-AND-DEPLOYMENT.md. Live models and actual Docker deployment remain unqualified.
+On Windows PowerShell set `$env:AEVRIX_AI_MODEL = 'MODEL'` and output to `build/validator.exe`. The compiler automatically retries rejected model drafts (three attempts by default). Suggestions are read-only; improved drafts use a new filename. Develop and evolve add bounded review-and-revision cycles and an advisory Markdown report. Review AI-generated source before building or running it. AI requests send the entered prompt and code context to the configured endpoint. Do not send secrets. For local or containerized AI development, read the repository's docs/AI-AND-DEPLOYMENT.md. Live models and actual Docker deployment remain unqualified.
 
 ### Local Ollama chat
 

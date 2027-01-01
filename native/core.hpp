@@ -115,14 +115,16 @@ inline std::vector<Tok> general_tokens(const std::vector<Tok>& ts,size_t start,b
     return result;
 }
 struct Project{std::vector<Tok> tokens;std::set<fs::path> files;S kind;};
-inline Project load_project(fs::path entry,bool executable=true){
-    entry=fs::canonical(entry);auto root=entry.parent_path();Project out;std::set<fs::path> active;size_t total=0;
+// Read either the filesystem project or an explicit in-memory source snapshot.
+template<class Resolve,class Read>
+inline Project load_project_from(fs::path entry,Resolve resolve,Read read_source,bool executable=true){
+    entry=resolve(entry);auto root=entry.parent_path();Project out;std::set<fs::path> active;size_t total=0;
     std::function<void(fs::path)> visit=[&](fs::path p){
-        p=fs::canonical(p);auto rel=p.lexically_relative(root);require(!rel.empty()&&!rel.is_absolute()&&*rel.begin()!="..","import escapes project root: "+p.string());
+        p=resolve(p);auto rel=p.lexically_relative(root);require(!rel.empty()&&!rel.is_absolute()&&*rel.begin()!="..","import escapes project root: "+p.string());
         require(!active.count(p),"import cycle: "+rel.generic_string());if(out.files.count(p))return;
         require(active.size()<32&&out.files.size()<128,"import graph exceeds resource limit");
-        require(p.extension()==".aev"&&fs::is_regular_file(p),"expected existing .aev module: "+p.string());
-        auto data=read(p);require(total+data.size()<=MAX_SOURCE,"total project source exceeds 2 MiB");total+=data.size();active.insert(p);out.files.insert(p);
+        require(p.extension()==".aev","expected .aev module: "+p.string());
+        auto data=read_source(p);require(total+data.size()<=MAX_SOURCE,"total project source exceeds 2 MiB");total+=data.size();active.insert(p);out.files.insert(p);
         auto ts=lex(data,rel.generic_string());size_t i=0;
         while(ts[i].v=="import"){
             require(i+2<ts.size()&&ts[i+1].v.front()=='"',location(ts[i])+"expected import \"relative.aev\"");
@@ -137,6 +139,10 @@ inline Project load_project(fs::path entry,bool executable=true){
             else {auto part=general_tokens(ts,i,executable&&p==entry);out.tokens.insert(out.tokens.end(),part.begin(),part.end());}require(out.tokens.size()<=MAX_TOKENS,"total project token limit exceeded");}
         active.erase(p);
     };visit(entry);require(!out.kind.empty(),"empty project");out.tokens.push_back({"<eof>",entry.filename().string(),1,1});return out;
+}
+inline Project load_project(fs::path entry,bool executable=true){
+    return load_project_from(entry,[](const fs::path& p){return fs::canonical(p);},
+        [](const fs::path& p){require(fs::is_regular_file(p),"expected existing .aev module: "+p.string());return read(p);},executable);
 }
 inline const std::map<S,int> prec={{"||",1},{"&&",2},{"|",3},{"^",4},{"&",5},{"==",6},{"!=",6},{"<",7},{"<=",7},{">",7},{">=",7},{"<<",8},{">>",8},{"+",9},{"-",9},{"*",10},{"/",10},{"%",10}};
 inline int precedence(const S& s){auto i=prec.find(s);return i==prec.end()?0:i->second;}

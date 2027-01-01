@@ -1,0 +1,62 @@
+# Direct LLVM compute backend (compiler revision 8)
+
+Aevrix can lower typed array computation kernels directly to LLVM IR and native objects. General application code and scalar-only kernels continue to use the native C11 backend. Existing types, public checked C ABI, thread scheduling and standalone executables are retained. The C backend remains the default.
+
+## Build and run
+
+Install the native compiler with `sh install.sh` (macOS/Linux) or `install.cmd` (Windows). For direct LLVM emission, Linux can use an installed LLVM 17–21 shared library with the native target enabled; otherwise install Clang 17 or newer. macOS and Windows use the installed Clang IR driver. Check the detected engine with `aevc --llvm-info`. Use `--llvm-cc cc` on macOS to explicitly select Apple Clang. Use a matching host architecture toolchain.
+
+```sh
+./aevc build examples/analytics.aev -o build/analytics.so --backend llvm --release
+./aevc emit-ir examples/analytics.aev -o build/analytics.ll
+./aevc run examples/hybrid.aev --kernels examples/analytics.aev --backend llvm --release
+```
+
+The example executable prints 40. On macOS use `.dylib` for shared libraries; on Windows use `.dll` and `aevc.cmd`. The emitted IR contains private kernel leaves only, not the public validation wrapper; use `build` for a usable library or executable. Python is not involved in compiling or executing these kernels.
+
+## A fused computation
+
+```aevrix
+kernel total(data: u64[]) -> u64 {
+    return sum(data + data * data);
+}
+kernel transform(data: u64[]) -> u64[] {
+    return (data ^ 17) * 3;
+}
+```
+
+The frontend resolves types and builds an expression DAG. The direct backend lowers that DAG to SSA instructions, forms a single traversal for maps or multiple reductions, and reuses dominating computed values. For eligible operations it emits vector loops, with scalar tails for arbitrary lengths. The checked wrapper verifies equal array lengths, non-null pointers, representable byte ranges and output disjointness before calling private machine-code leaves.
+
+| Flag | Behavior |
+|---|---|
+| `--backend llvm` | Select direct LLVM kernel object emission. |
+| `--backend c` | Use existing C11 lowering (default). |
+| `--llvm-vector-width auto\|1\|2\|4\|8` | Choose automatic policy or explicit lane width; 1 permits LLVM to choose its own vectorization. |
+| `--llvm-cc COMMAND` | Select an explicit Clang IR driver instead of the Linux shared-library path. |
+| `--native` | Tune to the compilation host; omit for portable output. |
+| `--threads 4` | Use existing checked, synchronous work partitioning where permitted. |
+| `--fast-math` | Opt into relaxed floating-point ordering and finite-input assumptions; never enabled implicitly. |
+
+Strict f64 reductions retain left-to-right accumulation and do not contract multiply/add. Expressions with division are conservatively scalar-lowered; short-circuit branches preserve lazy evaluation. Unsigned arithmetic is modulo 2^64 and shift counts are masked. Explicit vector widths are ignored when semantics require scalar lowering. No LLVM backend support for sanitizer or LTO flags in this revision; use `--backend c` for those builds.
+
+## Reproduce the comparison
+
+```sh
+python3 bench/run.py --backend llvm --compare-backends --portable --rows 5000000 --rounds 21
+```
+
+On macOS add `--llvm-cc cc` to use Apple Clang for emitted IR. The benchmark records the engine, C compiler, flags, workload checksums, and medians for the direct LLVM backend, existing Aevrix C backend, and C implementations. Benchmark both backends and select the best for your workload; explicit SIMD width can improve or reduce speed depending on data and CPU. The direct LLVM backend is currently host-only. It does not imply a universal speed advantage over optimized C or a whole-language LLVM compiler.
+
+## Revision 8: adaptive performance
+
+- Large x86-64 u64/f64 map outputs (at least 524288 elements per worker) use cache-line-aligned streaming stores. A short scalar prefix and tail protect arbitrary lengths and alignments. A memory fence precedes publication of the result. Small maps remain cached. Explicit `--llvm-vector-width 1|2|4|8` disables the adaptive streaming path; use it for repeated cache-resident output or to tune a workload.
+- Linux uses a bounded reusable worker group per generated module, initialized only on the first parallel job. Concurrent calls may fall back to their own synchronous workers. Module unload joins the worker group. macOS and Windows retain their OS dispatch/thread pools.
+- Parallel map partitions end on 64-byte boundaries when possible, preventing two workers from writing the same output cache line. This applies to both C and LLVM lowering.
+- Strict floating-point reductions calculate independent expressions in SIMD blocks (four lanes on x86-64, two on ARM64), then add each lane in the original sequence. There is no reassociation or fused multiply-add. The scalar tail retains exact order.
+- Pure additive unsigned sums are fused into one modulo-2^64 reduction. Float-containing kernels and non-additive post-reduction expressions remain unchanged.
+- Complex scalar masked unsigned expressions with a zero arm and at least three branch input arrays evaluate only the chosen branch. The native LLVM target cost model chooses the instruction width for full-width integer multiply; portable builds do not assume host-specific instructions.
+- Normal cached maps and relaxed floating-point reductions use LLVM's target vectorization strategy rather than a fixed narrow lane width.
+
+To compare against an earlier native Aevrix LLVM compiler built for the same host, use `--before-compiler PATH --before-backend llvm` in the benchmark runner. Use `--native` for direct compiler builds and omit `--portable` from the benchmark runner to enable host-specific tuning. The streaming strategy is enabled on x86-64 only; ARM64 keeps cached maps until measured on native hardware. Exact floating-point addition has a dependency chain, so its speed advantage is inherently workload- and CPU-dependent.
+
+The benchmark includes an ordinary four-worker C implementation and a stronger C implementation using persistent Linux workers or the OS dispatch pool on macOS/Windows. Compare against both (prefer the lower C median). Warm-up is outside timing. The C map baseline uses cached stores; manually optimized C with non-temporal stores can also implement the streaming technique.

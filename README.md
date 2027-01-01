@@ -4,7 +4,7 @@
 
 **Open-source, ahead-of-time compiled, general-purpose systems language.**
 
-Aevrix 1.0.0 (GA candidate) combines a small statically typed general language with optional data-parallel kernels. It generates native executables and C-compatible shared libraries using a C11 backend and GCC/Clang. There is only one edition; it is licensed under Apache-2.0.
+Aevrix 1.0.0 (GA candidate) combines a small statically typed general language with optional data-parallel kernels. It generates native executables and C-compatible shared libraries using a C11 backend and GCC/Clang, with optional direct LLVM kernel code generation. There is only one edition; it is licensed under Apache-2.0.
 
 This is a production-targeted release candidate, not a qualified GA release. The supplied strict qualification gate is fail-closed when required external evidence is missing. See the [language reference](docs/LANGUAGE-REFERENCE.md) for complete syntax, commands, databases, benchmarks and deployment information.
 
@@ -41,6 +41,16 @@ print(prices[item.name])
 ```
 
 Revision 5 adds owned value-copy records, compile-time generic function specialization, typed string-key dictionaries, recoverable numeric parsing, bounded asynchronous native scalar tasks, and an offline native package manager (`aevc pkg`). See the [advanced language guide](docs/ADVANCED-LANGUAGE.md) for all syntax and limitations; the Python reference remains at revision 4.
+
+## Direct LLVM kernel backend — revision 8
+
+Use `aevc build examples/analytics.aev --backend llvm -o build/analytics.so --release` for native LLVM compute kernels, or `aevc emit-ir examples/analytics.aev -o build/analytics.ll` to inspect the IR. The general-purpose language retains its C11 backend. See the [LLVM backend guide](docs/LLVM-BACKEND.md) for requirements, flags, examples and matched-backend benchmarks.
+
+Revision 8 introduces adaptive streaming for large x86-64 array maps, cache-line-aware worker partitioning, ordered SIMD floating-point accumulation, target-selected integer vectorization, reusable Linux workers and additive unsigned reduction fusion. Read the backend guide for controls and measured comparisons.
+
+## Distributed native workers
+
+`aevc cluster build` generates a standalone integer compute worker; `aevc cluster run` partitions array jobs across local processes or authenticated SSH workers. See [distributed compute](docs/DISTRIBUTED-COMPUTE.md) for a complete example and multi-server deployment.
 
 ## Local checks and official release packaging
 
@@ -87,12 +97,14 @@ Expanded typed standard-library operations and convenience overloads, including 
 aevc build examples/stdlib.aev --release
 ./stdlib
 export AEVRIX_AI_MODEL='YOUR_INSTALLED_MODEL'
-aevc ai generate "Write a CLI that validates JSON" -o validator.aev
+aevc ai develop "Write a CLI that validates JSON" -o validator.aev
+aevc ai suggest validator.aev --focus "Improve reliability and performance"
+aevc ai evolve validator.aev -o validator-improved.aev
 aevc check validator.aev
 aevc build validator.aev --release
 ```
 
-Run Ollama locally, or use a compatible HTTPS model API by configuring AEVRIX_AI_PROVIDER, AEVRIX_AI_ENDPOINT, AEVRIX_AI_MODEL and AEVRIX_AI_API_KEY. Generated drafts are type-checked but never run automatically. For developer containers and application-level AI APIs, see [AI and deployment](docs/AI-AND-DEPLOYMENT.md). Dockerfile and Compose files are supplied; actual Docker execution is pending.
+Run Ollama locally, or use a compatible HTTPS model API by configuring AEVRIX_AI_PROVIDER, AEVRIX_AI_ENDPOINT, AEVRIX_AI_MODEL and AEVRIX_AI_API_KEY. The model receives compiler diagnostics and automatically retries invalid code up to three total requests by default. Suggest and improve commands accept explicit source modules and benchmark data. Develop and evolve add bounded reviewer feedback loops, optional second models, and review reports. Drafts are compiler-checked, saved under new names and never run automatically. The opt-in bench/compare_programs.py harness checks equivalent observed outputs and measures paired execution times of reviewed programs. See [AI coding and optimization](docs/AI-CODING.md). For developer containers and application-level AI APIs, see [AI and deployment](docs/AI-AND-DEPLOYMENT.md). Dockerfile and Compose files are supplied; actual Docker execution is pending.
 
 ## Learn by building
 
@@ -104,6 +116,8 @@ Start with the [coding examples guide](docs/EXAMPLES.md) and [runnable source ca
 - **Optional automated tutorial check:** `python3 examples/check_examples.py` compiles the entire catalog and executes the self-contained programs and local HTTP/CGI checks. External database and model examples are compile-only unless you configure those services and run them manually. See [tutorial verification](docs/EXAMPLE-VERIFICATION.md).
 
 ## Performance and compatibility
+
+Revision 6 improves ownership transfers, ordered floating-point dot products and OS-managed parallel scheduling on macOS and Windows. See [performance revision 6](docs/PERFORMANCE-REVISION.md) for precise behavior and reproducible comparisons.
 
 Revision 2 fixes Windows ARM64 bootstrap detection and accepts both LF and CRLF database bridge headers. The compiler emits the same checked semantics and now links only the runtime modules required by the typed program. Simple and numeric programs no longer compile unused database, JSON or HTTP code. Native hot-path improvements include checked inline unsigned division/remainder, inline bit operations, inline call-depth accounting, and a type-specialized allocation-free introsort for u64 arrays (bounded recursion and heapsort fallback).
 

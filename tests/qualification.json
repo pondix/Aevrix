@@ -1,8 +1,8 @@
 {
   "version": "1.0.0",
-  "source_sha256": "3316aa54276853d3f931e99708708d3c7007ce802980b5dea3a134cd2d7f20cb",
+  "source_sha256": "2a2009e12dea06bb515f76cb8c4bb3938dea5f10fbd9c93bcd429b6d01445399",
   "platform": "linux-x86_64",
-  "recorded_utc": "2026-12-31T09:34:26.535220+00:00",
+  "recorded_utc": "2027-01-01T17:03:09.830738+00:00",
   "core": "passed",
   "documentation": "passed",
   "sanitizers": {
@@ -13,9 +13,10 @@
   "ci_run_id": "",
   "ci_commit": "",
   "compiler_host": "linux-x86_64",
-  "compiler_sha256": "f66f3bff211d1734bbdf3a4812d2ee6555a1dadac9a4fad0c186e58901a454ce",
-  "test_count": 132,
+  "compiler_sha256": "fd330c81dd1dc8317a9bf8ac156b0882cb4b7c27a9774b62ecc6b4a4c719a46f",
+  "test_count": 177,
   "skipped_tests": 0,
+  "benchmark_backend": "llvm",
   "production_gate": "blocked",
   "blockers": [
     "target darwin-arm64: missing_or_failed",

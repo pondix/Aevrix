@@ -18,7 +18,7 @@ for unit in av_runtime av_std av_json av_http; do
 done
 set -- -lm
 case "$(uname -s)" in Linux|SunOS) set -- "$@" -ldl;; esac
-"$CXX" -std=c++17 -O2 "$ROOT/native/main.cpp" "$TMP/av_runtime.o" "$TMP/av_std.o" "$TMP/av_json.o" "$TMP/av_http.o" "$@" -o "$TMP/aevc"
+"$CXX" -std=c++17 -O2 -pthread "$ROOT/native/main.cpp" "$TMP/av_runtime.o" "$TMP/av_std.o" "$TMP/av_json.o" "$TMP/av_http.o" "$@" -o "$TMP/aevc"
 HOST=$("$TMP/aevc" --host)
 case "$(uname -s):$(uname -m)" in
   Linux:x86_64|Linux:amd64) EXPECT=linux-x86_64;;
