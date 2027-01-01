@@ -21,6 +21,11 @@ av_parse_i64_result av_try_parse_i64(const char *s);
 bool av_is_cleaning(void);
 void av_init(int argc, char **argv);
 _Noreturn void av_fail(const char *msg);
+/* For native embedders: install matching max_align_t-aligned raw allocation
+   callbacks before av_init or any managed allocations. Both or neither. */
+typedef void *(*av_allocate_fn)(size_t bytes,void *context);
+typedef void (*av_deallocate_fn)(void *memory,void *context);
+bool av_configure_allocator(av_allocate_fn allocate,av_deallocate_fn deallocate,void *context);
 void *av_alloc(size_t size);
 av_block *av_owner(const void *p);
 void av_hold(av_block *p);
@@ -78,6 +83,26 @@ static inline av_sqlite av_retain_sqlite(av_sqlite db) {av_hold(av_owner(db));re
 static inline void av_release_sqlite(av_sqlite db) {av_drop(av_owner(db));}
 static inline av_stmt av_retain_stmt(av_stmt st) {av_hold(av_owner(st));return st;}
 static inline void av_release_stmt(av_stmt st) {av_drop(av_owner(st));}
+typedef struct av_sql_session *av_sql_session;
+typedef struct av_sql_cursor *av_sql_rows;
+static inline av_sql_session av_retain_sql_session(av_sql_session s){av_hold(av_owner(s));return s;}
+static inline void av_release_sql_session(av_sql_session s){av_drop(av_owner(s));}
+static inline av_sql_rows av_retain_sql_rows(av_sql_rows r){av_hold(av_owner(r));return r;}
+static inline void av_release_sql_rows(av_sql_rows r){av_drop(av_owner(r));}
+av_sql_session av_sql_open(const char *driver,const char *conn);
+uint64_t av_sql_exec0(av_sql_session s,const char *q);
+uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a);
+uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b);
+av_sql_rows av_sql_query0(av_sql_session s,const char *q);
+av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a);
+av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b);
+const char *av_sql_scalar0(av_sql_session s,const char *q);
+const char *av_sql_scalar(av_sql_session s,const char *q,const char *a);
+const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b);
+bool av_sql_step(av_sql_rows r);
+uint64_t av_sql_columns(av_sql_rows r);
+bool av_sql_is_null(av_sql_rows r,uint64_t i);
+const char *av_sql_text(av_sql_rows r,uint64_t i);
 av_stmt av_sqlite_prepare(av_sqlite db,const char *sql);
 void av_sqlite_bind_str(av_stmt st,uint64_t i,const char *v);
 void av_sqlite_bind_i64(av_stmt st,uint64_t i,int64_t v);
@@ -302,6 +327,14 @@ struct av_block {
     max_align_t alignment;
 };
 static av_block *av_allocs;
+static av_allocate_fn av_custom_allocate;
+static av_deallocate_fn av_custom_deallocate;
+static void *av_allocator_context;
+static bool av_initialized, av_ever_allocated;
+bool av_configure_allocator(av_allocate_fn allocate,av_deallocate_fn deallocate,void *context){
+    if(av_initialized||av_ever_allocated||((allocate==NULL)!=(deallocate==NULL)))return false;
+    av_custom_allocate=allocate;av_custom_deallocate=deallocate;av_allocator_context=context;return true;
+}
 static size_t av_memory_used,av_peak;
 static size_t av_memory_limit=512u*1024u*1024u;
 uint64_t av_depth_limit=1024;
@@ -319,7 +352,7 @@ static void av_free_block(av_block *b) {
     if(b->next)b->next->prev=b->prev;
     av_memory_used-=b->bytes;
     if(b->finalize)b->finalize(b+1);
-    free(b);
+    if(av_custom_deallocate)av_custom_deallocate(b,av_allocator_context);else free(b);
 }
 static bool av_cleaning;
 bool av_is_cleaning(void){return av_cleaning;}
@@ -342,7 +375,7 @@ uint64_t av_memory_peak(void){return av_peak;}
 void av_enter(void){av_fast_enter();}
 void av_leave(void){av_fast_leave();}
 void av_init(int argc,char **argv) {
-    av_arg_count=argc; av_arg_values=argv;
+    av_initialized=true;av_arg_count=argc; av_arg_values=argv;
 #ifdef _WIN32
     _setmode(_fileno(stdin),_O_BINARY);
     _setmode(_fileno(stdout),_O_BINARY);
@@ -366,7 +399,12 @@ void *av_alloc(size_t size) {
     if(!size)size=1;
     if(size>SIZE_MAX-sizeof(av_block)||size+sizeof(av_block)>av_memory_limit-av_memory_used) av_fail("memory budget exceeded");
     size_t bytes=size+sizeof(av_block);
-    av_block *b=calloc(1,bytes);
+    av_ever_allocated=true;
+    av_block *b=av_custom_allocate?av_custom_allocate(bytes,av_allocator_context):calloc(1,bytes);
+    if(b&&av_custom_allocate){
+        if((uintptr_t)b%_Alignof(max_align_t)){av_custom_deallocate(b,av_allocator_context);av_fail("allocator returned misaligned memory");}
+        memset(b,0,bytes);
+    }
     if(!b)av_fail("allocation failed");
     av_memory_used+=bytes;if(av_memory_used>av_peak)av_peak=av_memory_used;
     b->refs=1;b->bytes=bytes;b->next=av_allocs;if(av_allocs)av_allocs->prev=b;av_allocs=b;
@@ -802,6 +840,144 @@ static db_result mysql_run(const char *conn,const char *q,const char *p,bool sca
     }
     mysql_close(db); close_lib(lib); return r;
 }
+/* Native persistent SQL connections and forward-only, unbuffered row cursors. */
+struct av_sql_session {
+    void *lib;PGconn *pg;MYSQL *my;bool busy;
+    void (*pg_close)(PGconn*);
+    PGresult *(*pg_exec)(PGconn*,const char*,int,const unsigned int*,const char*const*,const int*,const int*,int);
+    int (*pg_send)(PGconn*,const char*,int,const unsigned int*,const char*const*,const int*,const int*,int);
+    int (*pg_single)(PGconn*);
+    PGresult *(*pg_next)(PGconn*);
+    int (*pg_status)(const PGresult*);
+    int (*pg_fields)(const PGresult*);
+    int (*pg_null)(const PGresult*,int,int);
+    char *(*pg_value)(const PGresult*,int,int);
+    int (*pg_length)(const PGresult*,int,int);
+    char *(*pg_count)(PGresult*);
+    void (*pg_clear)(PGresult*);
+    void (*my_close)(MYSQL*);
+    int (*my_query)(MYSQL*,const char*,unsigned long);
+    MYSQL_RES *(*my_use)(MYSQL*);
+    unsigned int (*my_fields)(MYSQL*);
+    char **(*my_row)(MYSQL_RES*);
+    unsigned long *(*my_lengths)(MYSQL_RES*);
+    void (*my_free)(MYSQL_RES*);
+    unsigned long long (*my_count)(MYSQL*);
+    unsigned int (*my_error)(MYSQL*);
+    PGresult *pending;
+};
+struct av_sql_cursor {
+    av_sql_session s;PGresult *pg;MYSQL_RES *my;char **row;unsigned long *lengths;
+    uint64_t fields;bool done,current,started;
+};
+static void sql_session_cleanup(void *raw){
+    av_sql_session s=raw;if(s->pending&&s->pg_clear)s->pg_clear(s->pending);
+    if(s->pg&&s->pg_close)s->pg_close(s->pg);if(s->my&&s->my_close)s->my_close(s->my);if(s->lib)close_lib(s->lib);
+}
+#define SQL_LOAD(field,symbol) load_symbol(s->lib,#symbol,&s->field,sizeof s->field)
+av_sql_session av_sql_open(const char *driver,const char *conn){
+    av_sql_session s=av_alloc(sizeof *s);av_set_finalizer(s,sql_session_cleanup);
+    if(!strcmp(driver,"postgres")||!strcmp(driver,"postgresql")){
+        const char *libs[]={"libpq.dll","libpq.so.5","libpq.so","libpq.5.dylib","libpq.dylib",NULL};s->lib=load_lib(libs,"AEVRIX_POSTGRES_LIBRARY");
+        void *lib=s->lib;LOAD(PGconn*,PQconnectdb,(const char*));LOAD(int,PQstatus,(const PGconn*));
+        SQL_LOAD(pg_close,PQfinish);SQL_LOAD(pg_exec,PQexecParams);SQL_LOAD(pg_send,PQsendQueryParams);SQL_LOAD(pg_single,PQsetSingleRowMode);
+        SQL_LOAD(pg_next,PQgetResult);SQL_LOAD(pg_status,PQresultStatus);SQL_LOAD(pg_fields,PQnfields);SQL_LOAD(pg_null,PQgetisnull);
+        SQL_LOAD(pg_value,PQgetvalue);SQL_LOAD(pg_length,PQgetlength);SQL_LOAD(pg_count,PQcmdTuples);SQL_LOAD(pg_clear,PQclear);
+        s->pg=PQconnectdb(conn);if(!s->pg||PQstatus(s->pg)!=0)av_fail("PostgreSQL connection failed");
+    }else if(!strcmp(driver,"mysql")||!strcmp(driver,"mariadb")){
+        const char *libs[]={"libmariadb.dll","libmysql.dll","libmariadb.so.3","libmysqlclient.so.24","libmysqlclient.so.21","libmysqlclient.so","libmariadb.dylib","libmysqlclient.dylib",NULL};s->lib=load_lib(libs,"AEVRIX_MYSQL_LIBRARY");
+        void *lib=s->lib;LOAD(MYSQL*,mysql_init,(MYSQL*));LOAD(MYSQL*,mysql_real_connect,(MYSQL*,const char*,const char*,const char*,const char*,unsigned int,const char*,unsigned long));LOAD(int,mysql_set_character_set,(MYSQL*,const char*));
+        SQL_LOAD(my_close,mysql_close);SQL_LOAD(my_query,mysql_real_query);SQL_LOAD(my_use,mysql_use_result);SQL_LOAD(my_fields,mysql_field_count);SQL_LOAD(my_row,mysql_fetch_row);SQL_LOAD(my_lengths,mysql_fetch_lengths);SQL_LOAD(my_free,mysql_free_result);SQL_LOAD(my_count,mysql_affected_rows);SQL_LOAD(my_error,mysql_errno);
+        const char *host=av_env("AEVRIX_MYSQL_HOST"),*user=av_env("AEVRIX_MYSQL_USER"),*pw=av_env("AEVRIX_MYSQL_PASSWORD"),*port=av_env("AEVRIX_MYSQL_PORT");
+        uint64_t n=*port?av_parse_u64(port):3306;if(n>65535||!*user)av_fail("MySQL user or port invalid");
+        s->my=mysql_init(NULL);if(!s->my||!mysql_real_connect(s->my,*host?host:"127.0.0.1",user,pw,conn,(unsigned int)n,NULL,0))av_fail("MySQL/MariaDB connection failed");
+        if(mysql_set_character_set(s->my,"utf8mb4"))av_fail("MySQL charset setup failed");
+    }else av_fail("sql_open requires postgres, mysql or mariadb");
+    return s;
+}
+static void sql_validate(av_sql_session s,const char *q,const char*const* p,int n){
+    if(!s||s->busy)av_fail("SQL connection has an open cursor");
+    if(strlen(q)>16777216)av_fail("SQL exceeds 16 MiB");
+    for(int i=0;i<n;++i)if(strlen(p[i])>16777216)av_fail("SQL parameter exceeds 16 MiB");
+}
+static int my_command(av_sql_session s,const char *q){
+    size_t n=strlen(q);if(n>ULONG_MAX)av_fail("SQL command too large");return s->my_query(s->my,q,(unsigned long)n);
+}
+static void my_prepare(av_sql_session s,const char *q,const char*const* p,int n){
+    av_block *mark=av_scope_mark();
+    if(my_command(s,hex_set("SET @av_sql = CONVERT(X'",q))||my_command(s,"PREPARE av_stmt FROM @av_sql"))av_fail("MySQL/MariaDB prepare failed");
+    for(int i=0;i<n;i++){char prefix[64];snprintf(prefix,sizeof prefix,"SET @av_param%d = CONVERT(X'",i);
+        if(my_command(s,hex_set(prefix,p[i])))av_fail("MySQL/MariaDB parameter setup failed");}
+    const char *cmd=n==2?"EXECUTE av_stmt USING @av_param0, @av_param1":n==1?"EXECUTE av_stmt USING @av_param0":"EXECUTE av_stmt";
+    if(my_command(s,cmd))av_fail("MySQL/MariaDB execution failed");av_scope_cleanup(mark,NULL);
+}
+static uint64_t sql_execute(av_sql_session s,const char *q,const char*const* p,int n){
+    sql_validate(s,q,p,n);
+    if(s->pg){
+        s->pending=s->pg_exec(s->pg,q,n,NULL,p,NULL,NULL,0);
+        if(!s->pending||s->pg_status(s->pending)!=1)av_fail("PostgreSQL expected command result");
+        char *count=s->pg_count(s->pending);uint64_t r=count&&*count?av_parse_u64(count):0;
+        s->pg_clear(s->pending);s->pending=NULL;return r;
+    }
+    my_prepare(s,q,p,n);if(s->my_fields(s->my))av_fail("MySQL/MariaDB expected command result");
+    unsigned long long count=s->my_count(s->my);if(count==ULLONG_MAX)av_fail("MySQL/MariaDB affected-row count unavailable");
+    if(my_command(s,"DEALLOCATE PREPARE av_stmt"))av_fail("MySQL/MariaDB deallocate failed");return (uint64_t)count;
+}
+static void sql_cursor_cleanup(void *raw){
+    av_sql_rows r=raw;av_sql_session s=r->s;if(!s)return;
+    if(r->pg){s->pg_clear(r->pg);r->pg=NULL;}
+    if(r->my){s->my_free(r->my);r->my=NULL;}
+    if(r->started&&!r->done&&!av_is_cleaning()){
+        if(s->pg){PGresult *p;while((p=s->pg_next(s->pg)))s->pg_clear(p);}
+        else if(my_command(s,"DEALLOCATE PREPARE av_stmt"))av_fail("MySQL/MariaDB deallocate failed");
+    }
+    s->busy=false;if(!av_is_cleaning())av_release_sql_session(s);
+}
+static av_sql_rows sql_query(av_sql_session s,const char *q,const char*const* p,int n){
+    sql_validate(s,q,p,n);
+    av_sql_rows r=av_alloc(sizeof *r);av_set_finalizer(r,sql_cursor_cleanup);r->s=av_retain_sql_session(s);s->busy=true;
+    if(s->pg){
+        if(!s->pg_send(s->pg,q,n,NULL,p,NULL,NULL,0))av_fail("PostgreSQL send query failed");
+        r->started=true;if(!s->pg_single(s->pg))av_fail("PostgreSQL single-row mode unavailable");
+    }else{my_prepare(s,q,p,n);r->started=true;r->fields=s->my_fields(s->my);r->my=s->my_use(s->my);if(!r->my||!r->fields)av_fail("MySQL/MariaDB expected row result");}
+    return r;
+}
+bool av_sql_step(av_sql_rows r){
+    if(r->done)return false;av_sql_session s=r->s;r->current=false;
+    if(s->pg){
+        if(r->pg)s->pg_clear(r->pg);r->pg=s->pg_next(s->pg);
+        if(!r->pg)av_fail("PostgreSQL missing end of rows");
+        int status=s->pg_status(r->pg);
+        if(status==9){r->fields=(uint64_t)s->pg_fields(r->pg);return r->current=true;}
+        if(status!=2)av_fail("PostgreSQL streaming query failed or result type mismatch");
+        r->fields=(uint64_t)s->pg_fields(r->pg);s->pg_clear(r->pg);r->pg=NULL;
+        PGresult *extra=s->pg_next(s->pg);if(extra){s->pg_clear(extra);av_fail("unexpected extra PostgreSQL result");}
+    }else{
+        r->row=s->my_row(r->my);if(r->row){r->lengths=s->my_lengths(r->my);if(!r->lengths)av_fail("MySQL/MariaDB row lengths unavailable");return r->current=true;}
+        if(s->my_error(s->my))av_fail("MySQL/MariaDB row fetch failed");
+        s->my_free(r->my);r->my=NULL;if(my_command(s,"DEALLOCATE PREPARE av_stmt"))av_fail("MySQL/MariaDB deallocate failed");
+    }
+    r->done=true;return false;
+}
+static void sql_column_check(av_sql_rows r,uint64_t i){if(!r->current||i>=r->fields||i>INT_MAX)av_fail("SQL row or column unavailable");}
+uint64_t av_sql_columns(av_sql_rows r){return r->fields;}
+bool av_sql_is_null(av_sql_rows r,uint64_t i){sql_column_check(r,i);return r->s->pg?r->s->pg_null(r->pg,0,(int)i)!=0:r->row[i]==NULL;}
+const char *av_sql_text(av_sql_rows r,uint64_t i){
+    if(av_sql_is_null(r,i))av_fail("SQL NULL cannot be represented as str");
+    return r->s->pg?copy_text(r->s->pg_value(r->pg,0,(int)i),(size_t)r->s->pg_length(r->pg,0,(int)i)):copy_text(r->row[i],(size_t)r->lengths[i]);
+}
+static const char *sql_scalar(av_sql_session s,const char *q,const char*const* p,int n){
+    av_sql_rows r=sql_query(s,q,p,n);if(!av_sql_step(r))av_fail("SQL scalar result is empty");const char *v=av_sql_text(r,0);av_release_sql_rows(r);return v;
+}
+uint64_t av_sql_exec0(av_sql_session s,const char *q){return sql_execute(s,q,NULL,0);}
+uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_execute(s,q,v,1);}
+uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_execute(s,q,v,2);}
+av_sql_rows av_sql_query0(av_sql_session s,const char *q){return sql_query(s,q,NULL,0);}
+av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_query(s,q,v,1);}
+av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_query(s,q,v,2);}
+const char *av_sql_scalar0(av_sql_session s,const char *q){return sql_scalar(s,q,NULL,0);}
+const char *av_sql_scalar(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_scalar(s,q,v,1);}
+const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_scalar(s,q,v,2);}
 /* Optional ecosystem drivers use the explicit, locally installed bridge. */
 static void frame(FILE *f,const char *s) {
     size_t n=strlen(s);

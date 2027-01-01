@@ -595,6 +595,10 @@ Use exec for statements without result sets; use scalar for the first column of 
     ./aevc build examples/database.aev -o build/database
     ./build/database build/notes.sqlite
 
+### Persistent native client sessions
+
+Use the [native SQL connection and streaming API](VALUE-TYPES-AND-SQL.md#persistent-native-sql) with PostgreSQL, MySQL and MariaDB. SQLite has its own persistent statement API below.
+
 ### Persistent SQLite sessions and transactions
 
     fn main() -> void {
@@ -660,7 +664,7 @@ On PowerShell use `$env:AEVRIX_DB_BRIDGE = (Resolve-Path runtime/db_bridge.py).P
 
 <div class="callout warn">
 
-Only SQLite has live integration evidence in this release. The other native and bridge adapters need target-server testing, version pinning, timeout/TLS review and failure-path tests. Bridge operations incur a subprocess and client connection per call, so do not equate their latency with native kernel benchmarks. Persistent transactions are available for SQLite only. No native network connection pool, multi-statement network transactions, bulk API or streaming rows yet. Use trusted query templates and parameters; never execute arbitrary SQL or database commands supplied by public web users.
+The one-shot adapters shown here open a connection per call; SQLite supports typed persistent prepared statements, and PostgreSQL, MySQL and MariaDB support the [native SQL connection and streaming API](VALUE-TYPES-AND-SQL.md#persistent-native-sql). Bridge operations run a subprocess and client connection per call. Use trusted query templates and parameters; never execute arbitrary SQL or database commands supplied by public web users. Consult the technical test record for the exact live-service configurations exercised. Configure appropriate client deadlines, TLS, credentials and failure-path tests for your deployment.
 
 </div>
 
@@ -1426,11 +1430,15 @@ Aevrix has one open-source distribution under Apache-2.0. Source and issue track
 
 - Run the platform CI matrix on real Windows, macOS, ARM64 and BSD hosts; expand fuzzing and sanitizer coverage.
 - Improve optimizer cost models, target-specific SIMD, profile-guided optimization and workload-aware thread scheduling.
-- Extend generic types, add remote package registry/version resolution, dynamic lists, richer error propagation, ownership optimization and native async I/O.
-- Live-test every database adapter, add TLS options, network row streaming, pooled connections, network transactions and richer error handling.
+- Extend generic types, add remote package registry/version resolution, dynamic lists, ownership optimization and native async I/O.
+- Live-test every database adapter, expand TLS configuration, connection pooling, transaction coverage and richer error handling.
 - Benchmark against equivalent C, C++, Rust, Zig, Fortran and other implementations over compute, I/O, latency and allocation workloads.
 
 Our engineering goal is reproducible performance gains on representative workloads, with correctness, stability and clear developer workflows.
+
+## Value types and checked results
+
+See [value classes, generic records, checked result propagation and native SQL](VALUE-TYPES-AND-SQL.md) for complete syntax and examples.
 
 ## Direct LLVM compute backend
 

@@ -8,7 +8,7 @@ struct Param{S name,ty;bool vec=false;};
 struct Fn{S name,result;bool task=false;std::vector<Param> args;Lines body;
     S signature(const std::map<S,S>& ct=types)const{Lines p;for(auto& x:args)p.push_back(ct.at(x.ty)+" v_"+x.name);return ct.at(result)+" avg_"+name+"("+(p.empty()?"void":join(p,", "))+")";}
 };
-inline bool reserved(const S& s){return types.count(s)||builtins.count(s)||is(s,{"import","fn","struct","task","kernel","let","var","return","if","else","while","for","in","range","break","continue","true","false"});}
+inline bool reserved(const S& s){return types.count(s)||builtins.count(s)||is(s,{"import","fn","struct","class","task","kernel","try","let","var","return","if","else","while","for","in","range","break","continue","true","false"});}
 inline Lines release(const Values& vals){Lines l;for(auto i=vals.rbegin();i!=vals.rend();++i)l.push_back("av_release_"+i->ty+"("+i->cn+");");return l;}
 inline Values combine(Values a,const Values& b){a.insert(a.end(),b.begin(),b.end());return a;}
 inline Lines plus(Lines a,const Lines& b){append(a,b);return a;}
@@ -102,7 +102,26 @@ struct General : ParserBase{
         if(is(t().v,{"let","var"})||(ident(t().v)&&ts.at(i+1).v==":=")){
             bool short_decl=ts.at(i+1).v==":=";bool m=short_decl||take().v=="var";S n=name();if(vars.count(n))fail("duplicate variable "+n);
             S declared;if(short_decl)expect(":=");else{declared=accept(":")?typ():"";expect("=");}
-            auto e=expr();end_statement();
+            bool propagate=accept("try");auto e=expr();end_statement();
+            if(propagate){
+                // A failed Result is returned from the enclosing function.
+                // Restricted to binding statements so no partially evaluated
+                // sibling expression can escape deterministic cleanup.
+                if(in_task||!records.count(e.ty)||result!=e.ty)fail("try requires a result record matching the enclosing function return type");
+                const auto& ok=field(e.ty,"ok");const auto& value=field(e.ty,"value");
+                if(ok.ty!="bool")fail("try requires bool ok field");
+                S r=fresh(),ty=e.ty;Lines pre=std::move(e.pre);
+                pre.push_back(ctype(ty)+" "+r+" = "+e.cn+";");
+                if(owns(ty))pre.back()=ctype(ty)+" "+r+" = "+consume(e)+";";
+                append(pre,release(e.owned));
+                pre.push_back("if (!"+r+"."+field_name(ty,"ok")+") {");
+                append(pre,indent(live().empty()?Lines{}:release(live())));
+                pre.push_back("    av_fast_leave();");pre.push_back("    return "+r+";");pre.push_back("}");
+                S code=r+"."+field_name(ty,"value");
+                if(owns(value.ty))code="av_retain_"+value.ty+"("+code+")";
+                Values values;if(owns(ty))values.push_back({ty,r});
+                e=temp(value.ty,code,std::move(pre),std::move(values));
+            }
             if(e.ty=="void"||(!declared.empty()&&declared!=e.ty))fail("invalid initializer type");
             S cn=fresh();vars[n]={e.ty,cn,m};if(owns(e.ty))scopes.back().push_back({e.ty,cn});e.pre.push_back(ctype(e.ty)+" "+cn+" = "+consume(e)+";");append(e.pre,release(e.owned));return {std::move(e.pre),false};
         }
@@ -146,7 +165,7 @@ struct General : ParserBase{
             lo.second.push_back("for (uint64_t "+cn+"="+lo.first+"; "+cn+"<"+hi.first+"; "+inc+") {");append(lo.second,indent(b.first));lo.second.push_back("}");return {std::move(lo.second),false};
         }
         if(is(t().v,{"break","continue"})){S v=take().v;end_statement();if(loops.empty())fail(v+" outside loop");return {plus(release(live(loops.back())),{v+";"}),true};}
-        if(vars.count(t().v)&&ts.at(i+1).v=="."){
+        if(vars.count(t().v)&&ts.at(i+1).v=="."&&(i+3>=ts.size()||ts[i+3].v!="(")){
             // A standalone expression has no result consumer; only field assignment is valid here.
             auto v=vars.at(take().v);expect(".");S n=take().v;auto f=field(v.ty,n);S lhs=v.cn+"."+field_name(v.ty,n);
             if(!v.mutable_)fail("field assignment requires a mutable struct variable");
@@ -180,7 +199,7 @@ struct General : ParserBase{
     }
     bool assignment_op(const S& op){return is(op,{"=","+=","-=","*=","/=","%="});}
     Expr binary(Expr a,const S& op,Expr b){
-        if(a.ty!=b.ty||a.ty=="void")fail("operand types must match");if(records.count(a.ty)||dictionary(a.ty)||is(a.ty,{"task_u64","task_i64","task_f64","task_bool"})||is(a.ty,{"u64s","f64s","sqlite","stmt"}))fail("managed handles cannot be compared");
+        if(a.ty!=b.ty||a.ty=="void")fail("operand types must match");if(records.count(a.ty)||dictionary(a.ty)||is(a.ty,{"task_u64","task_i64","task_f64","task_bool"})||is(a.ty,{"u64s","f64s","sqlite","stmt","sql_session","sql_rows"}))fail("managed handles cannot be compared");
             S ty=a.ty,code;
             if(ty=="str"){if(op=="+"){S code="av_take_str(av_concat("+a.cn+".data, "+b.cn+".data))";return temp("str",code,plus(std::move(a.pre),b.pre),combine(std::move(a.owned),b.owned));}if(!is(op,{"==","!="}))fail("strings support +, == and !=");ty="bool";code="(strcmp("+a.cn+".data, "+b.cn+".data) "+op+" 0)";}
             else if(is(op,{"&&","||"})){
@@ -278,7 +297,18 @@ struct General : ParserBase{
             }
         }else throw Error(location(token)+"unknown expression "+v);
         while(t().v=="["||t().v=="."){
-            if(accept(".")){S n=take().v;auto f=field(a.ty,n);S code=a.cn+"."+field_name(a.ty,n);if(owns(f.ty))code="av_retain_"+f.ty+"("+code+")";a=temp(f.ty,code,std::move(a.pre),std::move(a.owned));continue;}
+            if(accept(".")){
+                S n=take().v;
+                if(accept("(")){
+                    S method=method_symbol(a.ty,n);if(in_task||!funcs.count(method))fail("unknown method "+n+" on "+a.ty);
+                    auto& f=funcs.at(method);require(!f.args.empty()&&f.args[0].ty==a.ty,"invalid method receiver");
+                    Lines values{a.cn},pre=std::move(a.pre);Values owned=std::move(a.owned);size_t pos=1;
+                    if(!accept(")"))while(true){auto x=expr();if(pos>=f.args.size()||x.ty!=f.args[pos].ty)fail("method argument type mismatch");++pos;append(pre,x.pre);owned=combine(std::move(owned),x.owned);values.push_back(x.cn);if(accept(")"))break;expect(",");}
+                    if(pos!=f.args.size())fail("method argument count mismatch");
+                    a=temp(f.result,"avg_"+method+"("+join(values,", ")+")",std::move(pre),std::move(owned));continue;
+                }
+                auto f=field(a.ty,n);S code=a.cn+"."+field_name(a.ty,n);if(owns(f.ty))code="av_retain_"+f.ty+"("+code+")";a=temp(f.ty,code,std::move(a.pre),std::move(a.owned));continue;
+            }
             expect("[");auto ix=expr();expect("]");
             if(dictionary(a.ty)){
                 if(ix.ty!="str")fail("dictionary key must be str");runtime_units.insert("av_dict");S ty=a.ty.substr(5),code="av_dict_get_"+ty+"("+a.cn+", "+ix.cn+".data)";if(ty=="str")code="av_take_str("+code+")";

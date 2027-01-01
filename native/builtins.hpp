@@ -124,6 +124,20 @@ inline const std::map<S,Signature> builtins={
     {"ollama_chat",{{"str","str","str","u64"},"str","av_ollama_chat"}},
     {"llm_embed",{{"str","str","str","str","u64"},"f64s","av_llm_embed"}},
     {"ollama_embed",{{"str","str","str","u64"},"f64s","av_ollama_embed"}},
+    {"sql_open",{{"str","str"},"sql_session","av_sql_open"}},
+    {"sql_exec0",{{"sql_session","str"},"u64","av_sql_exec0"}},
+    {"sql_exec",{{"sql_session","str","str"},"u64","av_sql_exec"}},
+    {"sql_exec2",{{"sql_session","str","str","str"},"u64","av_sql_exec2"}},
+    {"sql_query0",{{"sql_session","str"},"sql_rows","av_sql_query0"}},
+    {"sql_query",{{"sql_session","str","str"},"sql_rows","av_sql_query"}},
+    {"sql_query2",{{"sql_session","str","str","str"},"sql_rows","av_sql_query2"}},
+    {"sql_scalar0",{{"sql_session","str"},"str","av_sql_scalar0"}},
+    {"sql_scalar",{{"sql_session","str","str"},"str","av_sql_scalar"}},
+    {"sql_scalar2",{{"sql_session","str","str","str"},"str","av_sql_scalar2"}},
+    {"sql_step",{{"sql_rows"},"bool","av_sql_step"}},
+    {"sql_columns",{{"sql_rows"},"u64","av_sql_columns"}},
+    {"sql_is_null",{{"sql_rows","u64"},"bool","av_sql_is_null"}},
+    {"sql_text",{{"sql_rows","u64"},"str","av_sql_text"}},
     {"sqlite_prepare",{{"sqlite","str"},"stmt","av_sqlite_prepare"}},
     {"sqlite_bind_str",{{"stmt","u64","str"},"void","av_sqlite_bind_str"}},
     {"sqlite_bind_i64",{{"stmt","u64","i64"},"void","av_sqlite_bind_i64"}},
@@ -197,7 +211,7 @@ inline Lines builtin_units(const S& name) {
     if(name.rfind("await_",0)==0||name.rfind("try_await_",0)==0)return {"av_task"};
     if(name.rfind("dict_",0)==0)return {"av_dict"};
     if(is(name,{"try_parse_u64","try_parse_i64"}))return {};
-    if(name.rfind("db_",0)==0||name.rfind("sqlite_",0)==0)return {"av_db"};
+    if(name.rfind("db_",0)==0||name.rfind("sqlite_",0)==0||name.rfind("sql_",0)==0)return {"av_db"};
     if(name.rfind("json_",0)==0)return {"av_json","av_std"};
     if(name.rfind("http_",0)==0||name.rfind("llm_",0)==0||name.rfind("ollama_",0)==0)return {"av_http","av_json","av_std"};
     if(is(name,{"memory_live","memory_peak","to_i64","to_u64","print_i64","read_stdin",

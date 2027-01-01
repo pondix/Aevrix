@@ -33,7 +33,7 @@ print(twice[u64](21))
 print(twice[str]("Hi"))
 ```
 
-Specify concrete type arguments in square brackets. A generic declaration has one to four distinct type parameters; these identifiers are reserved for use as type placeholders in its declaration. The compiler specializes each distinct argument combination into a regular typed native function. Instances are checked using the same rules as ordinary functions; for example `twice[bool](true)` is invalid. Generic functions can call other generic functions using explicit type arguments and can recursively invoke a previously instantiated specialization. Unused generic bodies are not type-checked until instantiated. At most 128 specializations are generated per project; normal project limits apply. Type inference for generic calls, generic struct declarations and traits/constraints are not implemented.
+Specify concrete type arguments in square brackets. A generic declaration has one to four distinct type parameters; these identifiers are reserved for use as type placeholders in its declaration. The compiler specializes each distinct argument combination into a regular typed native function. Instances are checked using the same rules as ordinary functions; for example `twice[bool](true)` is invalid. Generic functions can call other generic functions using explicit type arguments and can recursively invoke a previously instantiated specialization. Unused generic bodies are not type-checked until instantiated. At most 128 specializations are generated per project; normal project limits apply. Generic records and statically dispatched value classes are covered in [value types and native SQL](VALUE-TYPES-AND-SQL.md). Generic calls use explicit type arguments.
 
 ## Dictionaries
 

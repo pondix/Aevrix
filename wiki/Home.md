@@ -17,3 +17,7 @@ Run commands from the extracted Aevrix source repository root. Bootstrap once wi
 ## Getting started
 
 These tutorials use actual source files. Start with the [simple syntax guide](Simple-Syntax), then explore native kernels, databases, and AI development.
+
+## Value types and native SQL
+
+[Value classes, generics, checked results and native SQL](Value-Types-and-SQL) — with runnable code and exact API signatures.

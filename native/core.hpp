@@ -82,7 +82,7 @@ inline std::vector<Tok> lex(const S& s,const S& source){
         else if(i+1<s.size()&&is(s.substr(i,2),{"->","=>",":=","..","==","!=","<=",">=","&&","||","<<",">>","+=","-=","*=","/=","%="})){advance();advance();}
         else if(S("(){}[]:;,.=+*/<>!%&|^~-").find(ch)!=S::npos)advance();
         else throw Error(source+":"+num(l)+":"+num(c)+": invalid character");
-        require(out.size()<MAX_TOKENS,"source exceeds token limit");out.push_back({s.substr(start,i-start),source,sl,sc});
+        require(out.size()<MAX_TOKENS,"source exceeds token limit");auto word=s.substr(start,i-start);require(word.rfind("_aev_method_",0)!=0,source+":"+num(sl)+":"+num(sc)+": reserved compiler identifier");out.push_back({word,source,sl,sc});
     }out.push_back({"<eof>",source,l,c});return out;
 }
 inline S read(const fs::path& p,size_t limit=MAX_SOURCE){
@@ -92,11 +92,46 @@ inline void write(const fs::path& p,const S& s){std::ofstream f(p,std::ios::bina
 // General programs may end with executable statements. Lower them to the
 // existing typed entry-point function, preserving original token locations.
 // Imported modules remain declaration-only; kernel expressions are parsed by the kernel frontend.
+inline S method_symbol(const S& owner,const S& method){return "_aev_method_"+num(owner.size())+"_"+owner+"_"+method;}
 inline std::vector<Tok> general_tokens(const std::vector<Tok>& ts,size_t start,bool entry){
     size_t i=start;std::vector<Tok> result;
     auto put=[&](const Tok& at,const S& value){require(result.size()<MAX_TOKENS,"total project token limit exceeded");result.push_back({value,at.source,at.line,at.col});};
     auto copy=[&](size_t first,size_t last){require(last>=first&&last-first<=MAX_TOKENS-result.size(),"total project token limit exceeded");result.insert(result.end(),ts.begin()+first,ts.begin()+last);};
-    while(is(ts.at(i).v,{"fn","struct","task"})){
+    while(is(ts.at(i).v,{"fn","struct","task","class"})){
+        if(ts[i].v=="class"){
+            auto at=ts[i++];auto owner=ts.at(i++);require(ident(owner.v),location(owner)+"expected class name");
+            require(ts.at(i).v=="{",location(ts.at(i))+"expected class body");
+            put(at,"struct");put(owner,owner.v);put(ts[i++],"{");
+            // Value classes share record construction and ownership. Methods
+            // are statically dispatched ordinary functions with a typed self.
+            while(!is(ts.at(i).v,{"fn","}","<eof>"})){put(ts[i],ts[i].v);++i;}
+            put(ts.at(i),"}");
+            std::set<S> methods;
+            while(ts.at(i).v=="fn"){
+                auto method=ts.at(i+1);require(ident(method.v)&&methods.insert(method.v).second,location(method)+"invalid or duplicate class method");
+                size_t first=i;require(ts.at(i+2).v=="("&&ts.at(i+3).v=="self",location(method)+"method requires self as first parameter");
+                require(is(ts.at(i+4).v,{",",")"}),location(ts.at(i+4))+"self type is implicit");
+                i+=4;
+                while(!is(ts.at(i).v,{"{","=>","}","<eof>"}))++i;
+                require(is(ts.at(i).v,{"{","=>"}),location(ts.at(i))+"expected method body");
+                if(ts[i].v=="{"){
+                    size_t depth=1;++i;while(depth){require(ts.at(i).v!="<eof>",location(ts.at(i))+"unclosed method");if(ts[i].v=="{")++depth;else if(ts[i].v=="}")--depth;++i;}
+                }else{
+                    auto arrow=ts[i++];size_t body=i,depth=0;
+                    while(ts.at(i).v!="<eof>"){
+                        auto& t=ts[i];
+                        if(!depth&&(is(t.v,{";","}"})||(i>body&&t.line>ts[i-1].line)))break;
+                        if(is(t.v,{"(","["}))++depth;else if(is(t.v,{")","]"})){require(depth>0,location(t)+"unbalanced method expression");--depth;}++i;
+                    }
+                    require(i>body,location(arrow)+"expected expression after =>");if(ts.at(i).v==";")++i;
+                }
+                std::vector<Tok> part(ts.begin()+first,ts.begin()+i);
+                part[1].v=method_symbol(owner.v,method.v);Tok self=part[3],colon=self,ty=self;colon.v=":";ty.v=owner.v;
+                part.insert(part.begin()+4,{colon,ty});auto end=ts.at(i);end.v="<eof>";part.push_back(end);
+                auto lowered=general_tokens(part,0,false);require(lowered.size()<=MAX_TOKENS-result.size(),"total project token limit exceeded");result.insert(result.end(),lowered.begin(),lowered.end());
+            }
+            require(ts.at(i).v=="}",location(ts.at(i))+"expected class closing brace (fields must precede methods)");++i;continue;
+        }
         size_t first=i;S kind=ts[i].v;bool explicit_result=false,void_result=false;
         while(!is(ts.at(i).v,{"{","=>","<eof>"})){
             if(ts[i].v=="->"){explicit_result=true;void_result=ts.at(i+1).v=="void";}
@@ -170,8 +205,8 @@ inline Project load_project(fs::path entry,bool executable=true){
 }
 inline const std::map<S,int> prec={{"||",1},{"&&",2},{"|",3},{"^",4},{"&",5},{"==",6},{"!=",6},{"<",7},{"<=",7},{">",7},{">=",7},{"<<",8},{">>",8},{"+",9},{"-",9},{"*",10},{"/",10},{"%",10}};
 inline int precedence(const S& s){auto i=prec.find(s);return i==prec.end()?0:i->second;}
-inline const std::map<S,S> types={{"u64","uint64_t"},{"i64","int64_t"},{"f64","double"},{"bool","bool"},{"str","av_str"},{"void","void"},{"u64s","av_u64s"},{"f64s","av_f64s"},{"sqlite","av_sqlite"},{"stmt","av_stmt"},{"dict_u64","av_dict"},{"dict_i64","av_dict"},{"dict_f64","av_dict"},{"dict_bool","av_dict"},{"dict_str","av_dict"},{"ParseU64","av_parse_u64_result"},{"ParseI64","av_parse_i64_result"},{"task_u64","av_task"},{"TaskResultU64","av_task_result_u64"},{"task_i64","av_task"},{"TaskResultI64","av_task_result_i64"},{"task_f64","av_task"},{"TaskResultF64","av_task_result_f64"},{"task_bool","av_task"},{"TaskResultBOOL","av_task_result_bool"}};
-inline bool managed(const S& t){return is(t,{"str","u64s","f64s","sqlite","stmt","dict_u64","dict_i64","dict_f64","dict_bool","dict_str","task_u64","task_i64","task_f64","task_bool"});}
+inline const std::map<S,S> types={{"u64","uint64_t"},{"i64","int64_t"},{"f64","double"},{"bool","bool"},{"str","av_str"},{"void","void"},{"u64s","av_u64s"},{"f64s","av_f64s"},{"sqlite","av_sqlite"},{"stmt","av_stmt"},{"sql_session","av_sql_session"},{"sql_rows","av_sql_rows"},{"dict_u64","av_dict"},{"dict_i64","av_dict"},{"dict_f64","av_dict"},{"dict_bool","av_dict"},{"dict_str","av_dict"},{"ParseU64","av_parse_u64_result"},{"ParseI64","av_parse_i64_result"},{"task_u64","av_task"},{"TaskResultU64","av_task_result_u64"},{"task_i64","av_task"},{"TaskResultI64","av_task_result_i64"},{"task_f64","av_task"},{"TaskResultF64","av_task_result_f64"},{"task_bool","av_task"},{"TaskResultBOOL","av_task_result_bool"}};
+inline bool managed(const S& t){return is(t,{"str","u64s","f64s","sqlite","stmt","sql_session","sql_rows","dict_u64","dict_i64","dict_f64","dict_bool","dict_str","task_u64","task_i64","task_f64","task_bool"});}
 struct ParserBase{
     const std::vector<Tok>& ts;size_t i=0,depth=0;
     explicit ParserBase(const std::vector<Tok>& t):ts(t){}

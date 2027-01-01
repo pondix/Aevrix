@@ -19,6 +19,11 @@ av_parse_i64_result av_try_parse_i64(const char *s);
 bool av_is_cleaning(void);
 void av_init(int argc, char **argv);
 _Noreturn void av_fail(const char *msg);
+/* For native embedders: install matching max_align_t-aligned raw allocation
+   callbacks before av_init or any managed allocations. Both or neither. */
+typedef void *(*av_allocate_fn)(size_t bytes,void *context);
+typedef void (*av_deallocate_fn)(void *memory,void *context);
+bool av_configure_allocator(av_allocate_fn allocate,av_deallocate_fn deallocate,void *context);
 void *av_alloc(size_t size);
 av_block *av_owner(const void *p);
 void av_hold(av_block *p);
@@ -76,6 +81,26 @@ static inline av_sqlite av_retain_sqlite(av_sqlite db) {av_hold(av_owner(db));re
 static inline void av_release_sqlite(av_sqlite db) {av_drop(av_owner(db));}
 static inline av_stmt av_retain_stmt(av_stmt st) {av_hold(av_owner(st));return st;}
 static inline void av_release_stmt(av_stmt st) {av_drop(av_owner(st));}
+typedef struct av_sql_session *av_sql_session;
+typedef struct av_sql_cursor *av_sql_rows;
+static inline av_sql_session av_retain_sql_session(av_sql_session s){av_hold(av_owner(s));return s;}
+static inline void av_release_sql_session(av_sql_session s){av_drop(av_owner(s));}
+static inline av_sql_rows av_retain_sql_rows(av_sql_rows r){av_hold(av_owner(r));return r;}
+static inline void av_release_sql_rows(av_sql_rows r){av_drop(av_owner(r));}
+av_sql_session av_sql_open(const char *driver,const char *conn);
+uint64_t av_sql_exec0(av_sql_session s,const char *q);
+uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a);
+uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b);
+av_sql_rows av_sql_query0(av_sql_session s,const char *q);
+av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a);
+av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b);
+const char *av_sql_scalar0(av_sql_session s,const char *q);
+const char *av_sql_scalar(av_sql_session s,const char *q,const char *a);
+const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b);
+bool av_sql_step(av_sql_rows r);
+uint64_t av_sql_columns(av_sql_rows r);
+bool av_sql_is_null(av_sql_rows r,uint64_t i);
+const char *av_sql_text(av_sql_rows r,uint64_t i);
 av_stmt av_sqlite_prepare(av_sqlite db,const char *sql);
 void av_sqlite_bind_str(av_stmt st,uint64_t i,const char *v);
 void av_sqlite_bind_i64(av_stmt st,uint64_t i,int64_t v);

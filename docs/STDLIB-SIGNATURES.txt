@@ -126,6 +126,20 @@ slice_f64(f64s, u64, u64) -> f64s
 slice_u64(u64s, u64, u64) -> u64s
 sort_f64(f64s) -> void
 sort_u64(u64s) -> void
+sql_columns(sql_rows) -> u64
+sql_exec(sql_session, str, str) -> u64
+sql_exec0(sql_session, str) -> u64
+sql_exec2(sql_session, str, str, str) -> u64
+sql_is_null(sql_rows, u64) -> bool
+sql_open(str, str) -> sql_session
+sql_query(sql_session, str, str) -> sql_rows
+sql_query0(sql_session, str) -> sql_rows
+sql_query2(sql_session, str, str, str) -> sql_rows
+sql_scalar(sql_session, str, str) -> str
+sql_scalar0(sql_session, str) -> str
+sql_scalar2(sql_session, str, str, str) -> str
+sql_step(sql_rows) -> bool
+sql_text(sql_rows, u64) -> str
 sqlite_begin(sqlite) -> void
 sqlite_bind_f64(stmt, u64, f64) -> void
 sqlite_bind_i64(stmt, u64, i64) -> void

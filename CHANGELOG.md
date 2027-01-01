@@ -1,5 +1,12 @@
 # Aevrix change log
 
+## Value types and native SQL
+
+- Generic value records, nested specialization, statically dispatched value classes and checked result propagation.
+- Persistent PostgreSQL, MySQL and MariaDB sessions with text parameter binding and forward-only row cursors.
+- Configurable native embedder allocation callbacks.
+
+
 ## Compact syntax
 
 - Expression-bodied functions, tasks and kernels using `=>`.

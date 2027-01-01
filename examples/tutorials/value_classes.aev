@@ -1,0 +1,15 @@
+struct Pair[A,B] {
+    first: A
+    second: B
+}
+
+class Counter {
+    value: u64
+    fn add(self, n) -> Counter => Counter(self.value + n)
+    fn show(self) -> void => print(self.value)
+}
+
+let pair = Pair[str,u64]("count", 4)
+counter := Counter(pair.second)
+counter = counter.add(3).add(5)
+counter.show()

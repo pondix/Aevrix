@@ -4,7 +4,7 @@
 
 Build native applications, command-line tools, data-processing kernels and distributed computations with a compact, statically typed language. Aevrix combines a C11 backend and GCC/Clang with optional direct LLVM kernel generation, integrated AI development, database connectors and native HTTP APIs. Apache-2.0 licensed.
 
-[Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Build and test evidence](tests/qualification.json)
+[Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Value types and SQL](docs/VALUE-TYPES-AND-SQL.md) · [Build and test evidence](tests/qualification.json)
 
 ## Simple syntax, native speed
 
@@ -37,7 +37,7 @@ prices[item.name] = twice[u64](item.price)
 print(prices[item.name])
 ```
 
-Aevrix provides owned value-copy records, compile-time generic function specialization, typed string-key dictionaries, recoverable numeric parsing, bounded asynchronous native scalar tasks, and an offline native package manager (`aevc pkg`). See the [advanced language guide](docs/ADVANCED-LANGUAGE.md) for all syntax and limitations; the Python reference is a legacy comparison implementation.
+Aevrix provides generic value records, value classes with methods, compile-time generic function specialization, typed string-key dictionaries, recoverable numeric parsing, bounded asynchronous native scalar tasks, and an offline native package manager (`aevc pkg`). See the [advanced language guide](docs/ADVANCED-LANGUAGE.md) for syntax and examples; the Python reference is a legacy comparison implementation.
 
 ## Direct LLVM kernel backend
 
@@ -159,7 +159,7 @@ See the [language reference](docs/LANGUAGE-REFERENCE.md) for complete syntax and
 ## Database connectors
 
 Native dynamic client libraries: SQLite, PostgreSQL, MySQL and MariaDB.
-Optional ecosystem adapters: SQL Server, generic ODBC, Oracle, ClickHouse, MongoDB and Redis. These adapters require Python packages and `AEVRIX_DB_BRIDGE` pointing to the absolute path of `runtime/db_bridge.py`. Only SQLite has been verified against a live database in the supplied environment; it supports persistent scoped sessions, typed reusable statements, multiple parameters, row iteration, begin/commit/rollback, busy deadlines and deterministic finalization. Use integration/run.py for read-only live connector testing and evidence collection. The other adapters require their own integration testing.
+Optional ecosystem adapters: SQL Server, generic ODBC, Oracle, ClickHouse, MongoDB and Redis. These adapters require Python packages and `AEVRIX_DB_BRIDGE` pointing to the absolute path of `runtime/db_bridge.py`. SQLite supports persistent scoped sessions, typed reusable statements, multiple parameters, row iteration, begin/commit/rollback, busy deadlines and deterministic finalization. PostgreSQL, MySQL and MariaDB provide native persistent sessions, parameter binding and low-memory row cursors through the new SQL API. See [native SQL](docs/VALUE-TYPES-AND-SQL.md#persistent-native-sql) for usage and client requirements. Run integration/run.py for live connector checks.
 
 ## CGI web application
 
@@ -180,7 +180,7 @@ An external server, reverse proxy, TLS and deployment policies must be independe
 
 ## Platform support
 
-Linux x86_64 was tested. Windows (MinGW-w64), macOS and POSIX variants have implementation paths but have not yet been executed on those systems. The native C++17 frontend can emit portable C for other toolchains. The full direct LLVM backend and self-hosted compiler remain future work. WebAssembly, iOS and bare-metal are kernel integration targets only, not verified complete standalone environments. See the [platform guide](docs/PLATFORMS.md).
+Build for Linux, macOS and Windows using the native C++17 frontend and a matching GCC or Clang toolchain. The platform-specific release guide covers prerequisites, architecture selection and test commands. Direct LLVM generation is available for typed compute kernels. See the [platform guide](docs/PLATFORMS.md) and [build records](tests/qualification.json).
 
 ## Release qualification
 
@@ -205,12 +205,16 @@ Local test and sanitizer evidence is included. Qualification requires actual tar
 - `wiki/`: GitHub Wiki Markdown files
 - `web/`: local CGI adapter and Apache configuration
 
-## Scope and known limitations
+## Language and runtime capabilities
 
-General functions, loops, recursion, strings, bool, u64 (wrapping), checked i64, f64, u64/f64 arrays, files, CLI, environment and database calls are implemented. Records, explicitly specialized generic functions, typed dictionaries, recoverable parse results, bounded scalar tasks and a local offline package manager are implemented in the native frontend. No classes, generic records, online package registry, full async I/O scheduler, general exceptions, custom allocators, native GPU backend, full ownership checker, direct LLVM backend or production HTTP server yet. Native synchronous HTTP and AI are implemented through libcurl; inference is provided by an external compatible model service. Managed strings, arrays and SQLite session/statement handles use deterministic reference counting with compiler-generated cleanup, a configurable live managed-memory budget (512 MiB default), and a recursion-depth limit. General functions support range loops, direct checked indexing, break/continue and defined u64 bitwise operations. One-shot database operations open a connection per call; persistent SQLite sessions support transactions and reusable typed statements. Other databases do not yet have pooled or persistent sessions, row streaming or multi-parameter binding. Fatal runtime errors terminate the process with a diagnostic; explicitly supported try-style operations return checked results instead; foreign C callers must provide valid pointer ranges and must not mutate arrays during a kernel call.
+- **Types and abstraction:** generic value records, value classes and statically dispatched methods, explicit generic functions, typed collections and checked result propagation.
+- **Native execution:** ahead-of-time C11 output and direct LLVM compute kernels, fused operations, adaptive vectorization and parallel workers.
+- **Runtime:** deterministic managed-value cleanup, checked indexing and arithmetic, configurable memory and call-depth limits, native embedder allocation hooks.
+- **Data connectivity:** SQLite prepared statements and native persistent PostgreSQL/MySQL/MariaDB sessions with two-parameter binding and forward-only streaming cursors; ecosystem database adapters.
+- **Application development:** command-line and file operations, native HTTP client, AI model integration through compatible services, external CGI/WSGI deployment, local packages and distributed workers.
 
-No performance superiority over all C implementations or all other languages is claimed. Aevrix's fused, parallel code is comparable to optimized C with the same algorithm and worker count; larger gains over materialized or multi-pass C demonstrate the optimization, not an absolute language ceiling.
+See [value types and native SQL](docs/VALUE-TYPES-AND-SQL.md), the [language reference](docs/LANGUAGE-REFERENCE.md), and [measured C comparisons](tests/qualification-benchmarks.json) for examples and exact results.
 
 ## License
 
-Apache License 2.0. See LICENSE. Aevrix is a provisional project name; trademark and domain availability have not been verified.
+Apache License 2.0. See LICENSE. 

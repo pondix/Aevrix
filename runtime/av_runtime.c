@@ -21,6 +21,14 @@ struct av_block {
     max_align_t alignment;
 };
 static av_block *av_allocs;
+static av_allocate_fn av_custom_allocate;
+static av_deallocate_fn av_custom_deallocate;
+static void *av_allocator_context;
+static bool av_initialized, av_ever_allocated;
+bool av_configure_allocator(av_allocate_fn allocate,av_deallocate_fn deallocate,void *context){
+    if(av_initialized||av_ever_allocated||((allocate==NULL)!=(deallocate==NULL)))return false;
+    av_custom_allocate=allocate;av_custom_deallocate=deallocate;av_allocator_context=context;return true;
+}
 static size_t av_memory_used,av_peak;
 static size_t av_memory_limit=512u*1024u*1024u;
 uint64_t av_depth_limit=1024;
@@ -38,7 +46,7 @@ static void av_free_block(av_block *b) {
     if(b->next)b->next->prev=b->prev;
     av_memory_used-=b->bytes;
     if(b->finalize)b->finalize(b+1);
-    free(b);
+    if(av_custom_deallocate)av_custom_deallocate(b,av_allocator_context);else free(b);
 }
 static bool av_cleaning;
 bool av_is_cleaning(void){return av_cleaning;}
@@ -61,7 +69,7 @@ uint64_t av_memory_peak(void){return av_peak;}
 void av_enter(void){av_fast_enter();}
 void av_leave(void){av_fast_leave();}
 void av_init(int argc,char **argv) {
-    av_arg_count=argc; av_arg_values=argv;
+    av_initialized=true;av_arg_count=argc; av_arg_values=argv;
 #ifdef _WIN32
     _setmode(_fileno(stdin),_O_BINARY);
     _setmode(_fileno(stdout),_O_BINARY);
@@ -85,7 +93,12 @@ void *av_alloc(size_t size) {
     if(!size)size=1;
     if(size>SIZE_MAX-sizeof(av_block)||size+sizeof(av_block)>av_memory_limit-av_memory_used) av_fail("memory budget exceeded");
     size_t bytes=size+sizeof(av_block);
-    av_block *b=calloc(1,bytes);
+    av_ever_allocated=true;
+    av_block *b=av_custom_allocate?av_custom_allocate(bytes,av_allocator_context):calloc(1,bytes);
+    if(b&&av_custom_allocate){
+        if((uintptr_t)b%_Alignof(max_align_t)){av_custom_deallocate(b,av_allocator_context);av_fail("allocator returned misaligned memory");}
+        memset(b,0,bytes);
+    }
     if(!b)av_fail("allocation failed");
     av_memory_used+=bytes;if(av_memory_used>av_peak)av_peak=av_memory_used;
     b->refs=1;b->bytes=bytes;b->next=av_allocs;if(av_allocs)av_allocs->prev=b;av_allocs=b;

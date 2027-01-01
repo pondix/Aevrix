@@ -3,6 +3,7 @@
 - [Home](Home)
 - [Language basics and CLI](Language-Examples)
 - [Simple syntax](Simple-Syntax)
+- [Value types and native SQL](Value-Types-and-SQL)
 - [Arrays, numeric processing and files](Data-Examples)
 - [Direct LLVM compute backend](Performance-Backend)
 - [Distributed compute](Distributed-Compute)

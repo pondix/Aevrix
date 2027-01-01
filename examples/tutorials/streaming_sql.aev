@@ -1,0 +1,9 @@
+// Set AEVRIX_PG_DSN to an application-specific PostgreSQL connection string.
+let db = sql_open("postgres", env("AEVRIX_PG_DSN"))
+if true {
+    let rows = sql_query2(db, "SELECT $1::text, $2::text", "Aevrix", "native")
+    while sql_step(rows) {
+        print(sql_text(rows, 0), sql_text(rows, 1))
+    }
+}
+print(sql_scalar2(db, "SELECT $1::text || $2::text", "same ", "connection"))

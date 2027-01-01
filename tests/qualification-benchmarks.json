@@ -15,62 +15,62 @@
   "results": {
     "filtered_revenue": {
       "median_ms": {
-        "Aevrix": 1.728848,
-        "Aevrix 4 workers": 1.095967,
-        "C 4 workers": 1.936333,
-        "C reused 4 workers": 1.979199,
-        "C hand-fused": 1.749,
-        "C materialized": 4.921639
+        "Aevrix": 1.98244,
+        "Aevrix 4 workers": 1.087562,
+        "C 4 workers": 1.833013,
+        "C reused 4 workers": 1.895204,
+        "C hand-fused": 1.772532,
+        "C materialized": 4.822901
       },
       "checksum": 618642440717
     },
     "moments": {
       "median_ms": {
-        "Aevrix": 0.68233,
-        "Aevrix 4 workers": 0.430125,
-        "C 4 workers": 0.68972,
-        "C reused 4 workers": 0.415004,
-        "C hand-fused": 0.710439,
-        "C separate": 1.289913
+        "Aevrix": 0.68339,
+        "Aevrix 4 workers": 0.470115,
+        "C 4 workers": 0.496221,
+        "C reused 4 workers": 0.399024,
+        "C hand-fused": 0.731849,
+        "C separate": 1.192128
       },
       "checksum": 6663919929779638
     },
     "integer_mix": {
       "median_ms": {
-        "Aevrix": 1.262554,
-        "Aevrix 4 workers": 0.825419,
-        "C 4 workers": 0.809361,
-        "C reused 4 workers": 0.592649,
-        "C hand-fused": 1.18335
+        "Aevrix": 1.322121,
+        "Aevrix 4 workers": 0.572668,
+        "C 4 workers": 0.849295,
+        "C reused 4 workers": 0.579845,
+        "C hand-fused": 1.238263
       },
       "checksum": 5777608429899774677
     },
     "dot_strict": {
       "median_ms": {
-        "Aevrix strict": 1.586331,
-        "C strict": 1.493288
+        "Aevrix strict": 1.594325,
+        "C strict": 1.635171
       },
       "checksum": 500394.7692345327
     },
     "dot_relaxed": {
       "median_ms": {
-        "Aevrix relaxed": 1.14734,
-        "Aevrix relaxed 4 workers": 0.64347,
-        "C relaxed": 1.221042,
-        "C relaxed 4 workers": 0.789524,
-        "C relaxed reused 4 workers": 0.749449
+        "Aevrix relaxed": 1.105308,
+        "Aevrix relaxed 4 workers": 0.617852,
+        "C relaxed": 1.141129,
+        "C relaxed 4 workers": 0.780852,
+        "C relaxed reused 4 workers": 0.684968
       },
       "checksum": 500394.76923451026,
       "relative_tolerance": 1e-10
     },
     "array_map": {
       "median_ms": {
-        "Aevrix": 1.891995,
-        "Aevrix 4 workers": 1.550165,
-        "C hand-fused": 2.563656,
-        "C 4 workers": 1.937144,
-        "C reused 4 workers": 1.42742,
-        "C materialized": 4.426628
+        "Aevrix": 1.864886,
+        "Aevrix 4 workers": 1.261408,
+        "C hand-fused": 2.50592,
+        "C 4 workers": 1.739292,
+        "C reused 4 workers": 1.191033,
+        "C materialized": 4.831616
       },
       "checksum": [
         177753,

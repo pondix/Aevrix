@@ -41,3 +41,8 @@ Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program l
 | Local Ollama chat | [`ai_chat.aev`](ai_chat.aev) |
 | Compatible model API | [`ai_compatible.aev`](ai_compatible.aev) |
 | Local model embeddings | [`ai_embeddings.aev`](ai_embeddings.aev) |
+
+## Value types and native SQL
+
+- [Value classes and generic records](tutorials/value_classes.aev)
+- [Streaming PostgreSQL](tutorials/streaming_sql.aev) (configured live service required)
