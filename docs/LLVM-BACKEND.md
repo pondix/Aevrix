@@ -1,4 +1,4 @@
-# Direct LLVM compute backend (compiler revision 8)
+# Direct LLVM compute backend
 
 Aevrix can lower typed array computation kernels directly to LLVM IR and native objects. General application code and scalar-only kernels continue to use the native C11 backend. Existing types, public checked C ABI, thread scheduling and standalone executables are retained. The C backend remains the default.
 
@@ -37,7 +37,7 @@ The frontend resolves types and builds an expression DAG. The direct backend low
 | `--threads 4` | Use existing checked, synchronous work partitioning where permitted. |
 | `--fast-math` | Opt into relaxed floating-point ordering and finite-input assumptions; never enabled implicitly. |
 
-Strict f64 reductions retain left-to-right accumulation and do not contract multiply/add. Expressions with division are conservatively scalar-lowered; short-circuit branches preserve lazy evaluation. Unsigned arithmetic is modulo 2^64 and shift counts are masked. Explicit vector widths are ignored when semantics require scalar lowering. No LLVM backend support for sanitizer or LTO flags in this revision; use `--backend c` for those builds.
+Strict f64 reductions retain left-to-right accumulation and do not contract multiply/add. Expressions with division are conservatively scalar-lowered; short-circuit branches preserve lazy evaluation. Unsigned arithmetic is modulo 2^64 and shift counts are masked. Explicit vector widths are ignored when semantics require scalar lowering. No LLVM backend support for sanitizer or LTO flags ; use `--backend c` for those builds.
 
 ## Reproduce the comparison
 
@@ -47,7 +47,7 @@ python3 bench/run.py --backend llvm --compare-backends --portable --rows 5000000
 
 On macOS add `--llvm-cc cc` to use Apple Clang for emitted IR. The benchmark records the engine, C compiler, flags, workload checksums, and medians for the direct LLVM backend, existing Aevrix C backend, and C implementations. Benchmark both backends and select the best for your workload; explicit SIMD width can improve or reduce speed depending on data and CPU. The direct LLVM backend is currently host-only. It does not imply a universal speed advantage over optimized C or a whole-language LLVM compiler.
 
-## Revision 8: adaptive performance
+## Adaptive performance
 
 - Large x86-64 u64/f64 map outputs (at least 524288 elements per worker) use cache-line-aligned streaming stores. A short scalar prefix and tail protect arbitrary lengths and alignments. A memory fence precedes publication of the result. Small maps remain cached. Explicit `--llvm-vector-width 1|2|4|8` disables the adaptive streaming path; use it for repeated cache-resident output or to tune a workload.
 - Linux uses a bounded reusable worker group per generated module, initialized only on the first parallel job. Concurrent calls may fall back to their own synchronous workers. Module unload joins the worker group. macOS and Windows retain their OS dispatch/thread pools.

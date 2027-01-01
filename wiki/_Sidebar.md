@@ -2,6 +2,7 @@
 
 - [Home](Home)
 - [Language basics and CLI](Language-Examples)
+- [Simple syntax](Simple-Syntax)
 - [Arrays, numeric processing and files](Data-Examples)
 - [Direct LLVM compute backend](Performance-Backend)
 - [Distributed compute](Distributed-Compute)

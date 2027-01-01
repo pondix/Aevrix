@@ -35,7 +35,7 @@ inline int docs_main(int argc,char** argv){
         {"/ai/index.html","text/html; charset=utf-8"},{"/language/index.html","text/html; charset=utf-8"},{"/performance/index.html","text/html; charset=utf-8"},{"/ecosystem/index.html","text/html; charset=utf-8"},{"/download/index.html","text/html; charset=utf-8"},
         {"/docs/index.html","text/html; charset=utf-8"},{"/docs/styles.css","text/css; charset=utf-8"},{"/docs/app.js","application/javascript; charset=utf-8"},{"/docs/benchmark.json","application/json"},{"/docs/qualification.json","application/json"},{"/docs/LICENSE.txt","text/plain; charset=utf-8"},
         {"/data/benchmark.json","application/json"},{"/data/frontend-benchmarks.json","application/json"},{"/data/qualification.json","application/json"},{"/data/CHANGELOG.md","text/plain; charset=utf-8"},
-        {"/downloads/Aevrix-1.0.0-GA-Candidate.zip","application/zip"},{"/downloads/Aevrix-1.0.0.zip","application/zip"},{"/downloads/SHA256SUMS.txt","text/plain; charset=utf-8"}};
+        {"/downloads/Aevrix-1.0.0-source.zip","application/zip"},{"/downloads/Aevrix-1.0.0-GA-Candidate.zip","application/zip"},{"/downloads/Aevrix-1.0.0.zip","application/zip"},{"/downloads/SHA256SUMS.txt","text/plain; charset=utf-8"}};
 #ifdef _WIN32
     WSADATA w;require(WSAStartup(MAKEWORD(2,2),&w)==0,"Winsock initialization failed");struct Wsa{~Wsa(){WSACleanup();}} wsa;
 #else

@@ -1,6 +1,6 @@
-# Performance revision 1
+# Selective linking and checked arithmetic
 
-Aevrix keeps its native C11 backend and strict checked semantics. This revision
+Aevrix keeps its native C11 backend and strict checked semantics. The optimizer
 improves ordinary general-purpose code, not just data-parallel kernels.
 
 ## Compiler and runtime changes
@@ -23,7 +23,7 @@ improves ordinary general-purpose code, not just data-parallel kernels.
 ## Measure on your own machine
 
 Keep the previous installed native compiler as a separate executable before
-installing this revision. Both compiler binaries must target the same host.
+installing the optimized compiler. Both compiler binaries must target the same host.
 
 ```sh
 python3 bench/compare_upgrade.py --before /path/to/old/aevc \

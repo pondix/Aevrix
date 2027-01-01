@@ -1,6 +1,6 @@
-# Performance revision 6 — native ownership and compute dispatch
+# Native ownership and compute dispatch
 
-This revision retains the typed language, reference-counted memory budget,
+The compiler retains the typed language, reference-counted memory budget,
 checked indexing, null and length checks, overlap checks, strict integer
 semantics, and checked function depth. It changes code generation, not syntax.
 
@@ -57,6 +57,6 @@ python3 bench/compare_upgrade.py --before /path/to/old/aevc --after bin/aevc --i
 
 The optional previous compiler case joins the same randomized timed rounds.
 The second command separately compares native application performance before
-and after the revision; the ownership workloads are not a C comparison.
+and after the optimization; the ownership workloads are not a C comparison.
 Native compiler and generated program executables must match the host architecture.
 Faster results on one workload do not imply faster results for every program.

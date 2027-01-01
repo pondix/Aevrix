@@ -4,6 +4,20 @@
 
 Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows support remains pending native qualification. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
 
+### Compact everyday syntax
+
+```aevrix
+fn square(x) => x * x
+
+total := 0
+for i in 1..6 {
+    total += square(i)
+}
+print("Total:", total)
+```
+
+Run `aevc run examples/tutorials/quick.aev --release`. Expected output: `Total: 55`. The shortcut forms are statically checked and lower to the same native code as the explicit forms.
+
 ### Local packages (native CLI)
 
 From the repository root with aevc on PATH, create a disposable project inside build:
@@ -19,7 +33,7 @@ In PowerShell use `New-Item -ItemType Directory -Force build/package-demo` inste
 import "packages/metrics/metrics.aev"
 print(total_price(12, 6))
 ```
-Run `aevc pkg run --release` (expected output: 72). `aevc pkg check` checks the entry, `aevc pkg build --release` generates an executable, and `aevc pkg remove metrics` removes the vendored copy. Removing a dependency does not edit your source. The tool copies the complete local .aev import graph, never downloads packages, and does not overwrite existing dependencies. Keep aevrix.pkg and packages/ in version control for reproducible source snapshots. There is no remote registry or automatic version resolver in this revision.
+Run `aevc pkg run --release` (expected output: 72). `aevc pkg check` checks the entry, `aevc pkg build --release` generates an executable, and `aevc pkg remove metrics` removes the vendored copy. Removing a dependency does not edit your source. The tool copies the complete local .aev import graph, never downloads packages, and does not overwrite existing dependencies. Keep aevrix.pkg and packages/ in version control for reproducible source snapshots. There is no remote registry or automatic version resolver .
 
 ### Hello world
 

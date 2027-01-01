@@ -1,6 +1,6 @@
-# Advanced language — revision 5
+# Advanced language
 
-The native compiler supports the following features in addition to the earlier simple syntax. The reference Python compiler is retained for comparison through revision 4; use the native aevc compiler for these features. All declarations (including struct and task) precede top-level executable statements. Imports precede declarations.
+The native compiler supports the following features in addition to the earlier simple syntax. The reference Python compiler is retained for comparison with an earlier syntax subset; use the native aevc compiler for these features. All declarations (including struct and task) precede top-level executable statements. Imports precede declarations.
 
 ## Records (struct)
 

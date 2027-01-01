@@ -79,7 +79,7 @@ inline std::vector<Tok> lex(const S& s,const S& source){
         else if(digit(ch)){while(i<s.size()&&digit(s[i]))advance();if(i+1<s.size()&&s[i]=='.'&&digit(s[i+1])){advance();while(i<s.size()&&digit(s[i]))advance();}
            if(i<s.size()&&(s[i]=='e'||s[i]=='E')){size_t j=i+1;if(j<s.size()&&(s[j]=='+'||s[j]=='-'))j++;if(j<s.size()&&digit(s[j])){while(i<=j)advance();while(i<s.size()&&digit(s[i]))advance();}}if(i+3<=s.size()&&is(s.substr(i,3),{"i64","u64"})&&(i+3==s.size()||(!alpha(s[i+3])&&!digit(s[i+3])))){advance();advance();advance();}}
         else if(ch=='"'){advance();bool done=false;while(i<s.size()&&s[i]!='\n'){if(s[i]=='"'){advance();done=true;break;}if(s[i]=='\\'){advance();if(i==s.size()||s[i]=='\n')break;}advance();}require(done,source+":"+num(sl)+":"+num(sc)+": unterminated string");}
-        else if(i+1<s.size()&&is(s.substr(i,2),{"->","==","!=","<=",">=","&&","||","<<",">>","+=","-=","*=","/=","%="})){advance();advance();}
+        else if(i+1<s.size()&&is(s.substr(i,2),{"->","=>",":=","..","==","!=","<=",">=","&&","||","<<",">>","+=","-=","*=","/=","%="})){advance();advance();}
         else if(S("(){}[]:;,.=+*/<>!%&|^~-").find(ch)!=S::npos)advance();
         else throw Error(source+":"+num(l)+":"+num(c)+": invalid character");
         require(out.size()<MAX_TOKENS,"source exceeds token limit");out.push_back({s.substr(start,i-start),source,sl,sc});
@@ -91,27 +91,51 @@ inline S read(const fs::path& p,size_t limit=MAX_SOURCE){
 inline void write(const fs::path& p,const S& s){std::ofstream f(p,std::ios::binary|std::ios::trunc);require(bool(f),"cannot write "+p.string());f.write(s.data(),std::streamsize(s.size()));f.close();require(bool(f),"write failed "+p.string());}
 // General programs may end with executable statements. Lower them to the
 // existing typed entry-point function, preserving original token locations.
-// Imported modules remain declaration-only; kernel grammar is unchanged.
+// Imported modules remain declaration-only; kernel expressions are parsed by the kernel frontend.
 inline std::vector<Tok> general_tokens(const std::vector<Tok>& ts,size_t start,bool entry){
-    size_t i=start;
+    size_t i=start;std::vector<Tok> result;
+    auto put=[&](const Tok& at,const S& value){require(result.size()<MAX_TOKENS,"total project token limit exceeded");result.push_back({value,at.source,at.line,at.col});};
+    auto copy=[&](size_t first,size_t last){require(last>=first&&last-first<=MAX_TOKENS-result.size(),"total project token limit exceeded");result.insert(result.end(),ts.begin()+first,ts.begin()+last);};
     while(is(ts.at(i).v,{"fn","struct","task"})){
-        while(ts.at(i).v!="{"&&ts.at(i).v!="<eof>")++i;
-        require(ts.at(i).v=="{",location(ts.at(i))+"expected function body");
-        size_t depth=1;++i;
-        while(depth){
-            require(ts.at(i).v!="<eof>",location(ts.at(i))+"unclosed function body");
-            if(ts[i].v=="{")++depth;else if(ts[i].v=="}")--depth;
+        size_t first=i;S kind=ts[i].v;bool explicit_result=false,void_result=false;
+        while(!is(ts.at(i).v,{"{","=>","<eof>"})){
+            if(ts[i].v=="->"){explicit_result=true;void_result=ts.at(i+1).v=="void";}
             ++i;
         }
+        require(ts.at(i).v!="<eof>",location(ts.at(i))+"expected function body");
+        if(ts[i].v=="=>"){
+            auto arrow=ts[i];require(kind!="struct",location(arrow)+"struct requires a field block");
+            copy(first,i);
+            // Expression bodies default to an unsigned 64-bit result. Explicit
+            // types and the ordinary checked return/ownership path remain intact.
+            if(!explicit_result){put(arrow,"->");put(arrow,"u64");}
+            ++i;size_t body=i;require(!is(ts.at(i).v,{"<eof>",";","}"}),location(arrow)+"expected expression after =>");
+            require(ts[i].line==arrow.line,location(ts[i])+"expression must start on the same line as =>");
+            std::vector<S> closes;
+            for(;ts.at(i).v!="<eof>";++i){
+                auto& t=ts[i];
+                if(closes.empty()&&(t.v==";"||(i>body&&t.line>ts[i-1].line)))break;
+                if(t.v=="("||t.v=="["){require(closes.size()<256,location(t)+"expression nesting exceeds limit");closes.push_back(t.v=="("?")":"]");}
+                else if(t.v==")"||t.v=="]"){require(!closes.empty()&&closes.back()==t.v,location(t)+"unbalanced expression body");closes.pop_back();}
+                else require(!is(t.v,{"{","}","=>",";"}),location(t)+"expected a single expression after =>");
+            }
+            require(closes.empty()&&i>body,location(ts.at(i))+"unclosed expression body");
+            put(arrow,"{");if(!void_result)put(ts[body],"return");copy(body,i);
+            put(ts[i-1],";");put(ts[i-1],"}");if(ts[i].v==";")++i;
+        }else{
+            size_t depth=1;++i;
+            while(depth){
+                require(ts.at(i).v!="<eof>",location(ts.at(i))+"unclosed function body");
+                if(ts[i].v=="{")depth++;else if(ts[i].v=="}")depth--;++i;
+            }
+            copy(first,i);
+        }
     }
-    std::vector<Tok> result(ts.begin()+start,ts.begin()+i);
     if(ts.at(i).v!="<eof>"){
         require(entry,location(ts.at(i))+"imported modules must contain only function, task or struct declarations");
-        auto at=ts[i];for(auto v:{"fn","main","(",")","->","void","{"})result.push_back({v,at.source,at.line,at.col});
-        result.insert(result.end(),ts.begin()+i,ts.end()-1);
-        auto last=ts.back();result.push_back({"}",last.source,last.line,last.col});
+        auto at=ts[i];for(auto v:{"fn","main","(",")","->","void","{"})put(at,v);
+        copy(i,ts.size()-1);put(ts.back(),"}");
     }
-    require(result.size()<=MAX_TOKENS,"total project token limit exceeded");
     return result;
 }
 struct Project{std::vector<Tok> tokens;std::set<fs::path> files;S kind;};

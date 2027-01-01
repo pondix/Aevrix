@@ -1,12 +1,10 @@
-# Aevrix 1.0.0 — GA candidate
-
-**Not yet GA.** The performance revisions retain selective runtime linking, checked inline integer operations, inline call-depth accounting and specialized in-place integer sorting. See tests/qualification.json for this source revision’s local qualification. The guarded promotion workflow requires all remaining native platform, live connector, Docker/AI, leak and human review evidence. See release/GA-RELEASE.md and tests/qualification.json.
+# Aevrix
 
 **Open-source, ahead-of-time compiled, general-purpose systems language.**
 
-Aevrix 1.0.0 (GA candidate) combines a small statically typed general language with optional data-parallel kernels. It generates native executables and C-compatible shared libraries using a C11 backend and GCC/Clang, with optional direct LLVM kernel code generation. There is only one edition; it is licensed under Apache-2.0.
+Build native applications, command-line tools, data-processing kernels and distributed computations with a compact, statically typed language. Aevrix combines a C11 backend and GCC/Clang with optional direct LLVM kernel generation, integrated AI development, database connectors and native HTTP APIs. Apache-2.0 licensed.
 
-This is a production-targeted release candidate, not a qualified GA release. The supplied strict qualification gate is fail-closed when required external evidence is missing. See the [language reference](docs/LANGUAGE-REFERENCE.md) for complete syntax, commands, databases, benchmarks and deployment information.
+[Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Build and test evidence](tests/qualification.json)
 
 ## Simple syntax, native speed
 
@@ -15,19 +13,18 @@ print("Hello, Aevrix!")
 ```
 
 ```aevrix
-let values = [10, 20, 30]
-var total = 0
-for value in values {
-    total += value
+fn square(x) => x * x
+
+total := 0
+for i in 1..6 {
+    total += square(i)
 }
 print("Total:", total)
 ```
 
-Syntax revision 3 introduced top-level executable statements, optional semicolons, optional condition parentheses, array literals, direct array iteration, shorter range loops, string concatenation with +, else if, and optional void return annotations. Static typing, native code generation and checked runtime behavior are retained. The existing explicit syntax remains supported, and optimized kernels retain their existing syntax.
+Write statements directly at file scope, use compact expression functions, inferred mutable declarations and half-open ranges. Semicolons, explicit main, and numeric type annotations are optional where documented. Omitted function parameter types and omitted expression-body result types are `u64`; annotate other types explicitly. Checked types and existing explicit syntax remain supported. See [simple syntax](docs/SIMPLE-SYNTAX.md).
 
-Revision 4 adds compound assignments, signed integer literals, typed collection helpers, stepped ranges, multi-value printing, terminal input, assertions and native `aevc run`. The original explicit syntax remains valid.
-
-## Native application features — revision 5
+## Native application features
 
 ```aevrix
 struct Product { name: str, price: u64 }
@@ -40,21 +37,21 @@ prices[item.name] = twice[u64](item.price)
 print(prices[item.name])
 ```
 
-Revision 5 adds owned value-copy records, compile-time generic function specialization, typed string-key dictionaries, recoverable numeric parsing, bounded asynchronous native scalar tasks, and an offline native package manager (`aevc pkg`). See the [advanced language guide](docs/ADVANCED-LANGUAGE.md) for all syntax and limitations; the Python reference remains at revision 4.
+Aevrix provides owned value-copy records, compile-time generic function specialization, typed string-key dictionaries, recoverable numeric parsing, bounded asynchronous native scalar tasks, and an offline native package manager (`aevc pkg`). See the [advanced language guide](docs/ADVANCED-LANGUAGE.md) for all syntax and limitations; the Python reference is a legacy comparison implementation.
 
-## Direct LLVM kernel backend — revision 8
+## Direct LLVM kernel backend
 
 Use `aevc build examples/analytics.aev --backend llvm -o build/analytics.so --release` for native LLVM compute kernels, or `aevc emit-ir examples/analytics.aev -o build/analytics.ll` to inspect the IR. The general-purpose language retains its C11 backend. See the [LLVM backend guide](docs/LLVM-BACKEND.md) for requirements, flags, examples and matched-backend benchmarks.
 
-Revision 8 introduces adaptive streaming for large x86-64 array maps, cache-line-aware worker partitioning, ordered SIMD floating-point accumulation, target-selected integer vectorization, reusable Linux workers and additive unsigned reduction fusion. Read the backend guide for controls and measured comparisons.
+The direct backend includes adaptive streaming for large x86-64 array maps, cache-line-aware worker partitioning, ordered SIMD floating-point accumulation, target-selected integer vectorization, reusable Linux workers and additive unsigned reduction fusion. Read the backend guide for controls and measured comparisons.
 
 ## Distributed native workers
 
 `aevc cluster build` generates a standalone integer compute worker; `aevc cluster run` partitions array jobs across local processes or authenticated SSH workers. See [distributed compute](docs/DISTRIBUTED-COMPUTE.md) for a complete example and multi-server deployment.
 
-## Local checks and official release packaging
+## Build and test evidence
 
-Run `python3 qualify.py --benchmark` on your own machine. It reports only your local tests, documentation, sanitizers and C benchmarks. A passing local check is not a request to approve other platforms. Global release packaging readiness is a separate command: `python3 qualify.py --production --evidence-dir PATH`. The official same-run CI workflow and reviewed archive are required for GA promotion.
+Run `python3 qualify.py --benchmark` on your own machine. It reports only your local tests, documentation, sanitizers and C benchmarks. Each report records its own host and test configuration. Global release packaging readiness is a separate command: `python3 qualify.py --production --evidence-dir PATH`. See the [technical release process](release/GA-RELEASE.md) for cross-platform qualification and publication.
 
 ## Start here
 
@@ -62,7 +59,7 @@ Run `python3 qualify.py --benchmark` on your own machine. It reports only your l
 
 See [platform release guide](docs/PLATFORMS.md) for all six OS/CPU build paths, prerequisites, and host checks. The universal ZIP never ships a foreign binary in the active bin directory.
 
-The candidate uses a native C++17 compiler frontend with embedded C runtime sources. Python is not required for normal compilation, standalone applications, native SQLite, native HTTP/AI.
+Aevrix uses a native C++17 compiler frontend with embedded C runtime sources. Python is not required for normal compilation, standalone applications, native SQLite, native HTTP/AI.
 
 ### macOS / Linux
 
@@ -87,7 +84,7 @@ aevc build examples/hello.aev -o hello.exe --release
 .\hello.exe
 ```
 
-Read [the Markdown documentation](docs/LANGUAGE-REFERENCE.md) directly on GitHub. No login, network dependency, payment or account is required for local compilation. Install a C++17 and C11 toolchain for the one-time bootstrap; the current compiler uses an external GCC/Clang C11 backend to build apps. Python-based QA is optional. The release includes the original Python compiler as a legacy reference through language revision 4 only.
+Read [the Markdown documentation](docs/LANGUAGE-REFERENCE.md) directly on GitHub. No login, network dependency, payment or account is required for local compilation. Install a C++17 and C11 toolchain for the one-time bootstrap; the current compiler uses an external GCC/Clang C11 backend to build apps. Python-based QA is optional. The release includes the original Python compiler as a legacy reference for the earlier syntax subset.
 
 ### Native AI and expanded libraries
 
@@ -104,7 +101,7 @@ aevc check validator.aev
 aevc build validator.aev --release
 ```
 
-Run Ollama locally, or use a compatible HTTPS model API by configuring AEVRIX_AI_PROVIDER, AEVRIX_AI_ENDPOINT, AEVRIX_AI_MODEL and AEVRIX_AI_API_KEY. The model receives compiler diagnostics and automatically retries invalid code up to three total requests by default. Suggest and improve commands accept explicit source modules and benchmark data. Develop and evolve add bounded reviewer feedback loops, optional second models, and review reports. Drafts are compiler-checked, saved under new names and never run automatically. The opt-in bench/compare_programs.py harness checks equivalent observed outputs and measures paired execution times of reviewed programs. See [AI coding and optimization](docs/AI-CODING.md). For developer containers and application-level AI APIs, see [AI and deployment](docs/AI-AND-DEPLOYMENT.md). Dockerfile and Compose files are supplied; actual Docker execution is pending.
+Run Ollama locally, or use a compatible HTTPS model API by configuring AEVRIX_AI_PROVIDER, AEVRIX_AI_ENDPOINT, AEVRIX_AI_MODEL and AEVRIX_AI_API_KEY. The model receives compiler diagnostics and automatically retries invalid code up to three total requests by default. Suggest and improve commands accept explicit source modules and benchmark data. Develop and evolve add bounded reviewer feedback loops, optional second models, and review reports. Drafts are compiler-checked, saved under new names and never run automatically. The opt-in bench/compare_programs.py harness checks equivalent observed outputs and measures paired execution times of reviewed programs. See [AI coding and optimization](docs/AI-CODING.md). For developer containers and application-level AI APIs, see [AI and deployment](docs/AI-AND-DEPLOYMENT.md). Dockerfile and Compose files are supplied for developer environments.
 
 ## Learn by building
 
@@ -117,20 +114,17 @@ Start with the [coding examples guide](docs/EXAMPLES.md) and [runnable source ca
 
 ## Performance and compatibility
 
-Revision 6 improves ownership transfers, ordered floating-point dot products and OS-managed parallel scheduling on macOS and Windows. See [performance revision 6](docs/PERFORMANCE-REVISION.md) for precise behavior and reproducible comparisons.
+The native runtime optimizes ownership transfers, ordered floating-point dot products and OS-managed parallel scheduling on macOS and Windows. See [native ownership and compute dispatch](docs/PERFORMANCE-REVISION.md) for precise behavior and reproducible comparisons.
 
-Revision 2 fixes Windows ARM64 bootstrap detection and accepts both LF and CRLF database bridge headers. The compiler emits the same checked semantics and now links only the runtime modules required by the typed program. Simple and numeric programs no longer compile unused database, JSON or HTTP code. Native hot-path improvements include checked inline unsigned division/remainder, inline bit operations, inline call-depth accounting, and a type-specialized allocation-free introsort for u64 arrays (bounded recursion and heapsort fallback).
+Native platform support includes Windows ARM64 bootstrap detection and support for both LF and CRLF database bridge headers. The compiler emits the same checked semantics and now links only the runtime modules required by the typed program. Simple and numeric programs no longer compile unused database, JSON or HTTP code. Native hot-path improvements include checked inline unsigned division/remainder, inline bit operations, inline call-depth accounting, and a type-specialized allocation-free introsort for u64 arrays (bounded recursion and heapsort fallback).
 
-See [performance revision measurements](docs/PERFORMANCE-UPGRADE.md) and the reproducible `bench/compare_upgrade.py` benchmark for before/after numbers. No safety checks are disabled.
+See [compiler optimization measurements](docs/PERFORMANCE-UPGRADE.md) and the reproducible `bench/compare_upgrade.py` benchmark for before/after numbers. No safety checks are disabled.
 
 ## Programs and performance
 
 ```aevrix
-fn square(n: u64) -> u64 { return n * n; }
-
-fn main() -> void {
-    print(square(12));
-}
+fn square(n) => n * n
+print(square(12))
 ```
 
 Aevrix's optional kernel language fuses data-parallel expressions and reductions; integer kernels can split large arrays across workers, and explicitly relaxed floating-point kernels can also do so. Shared eager expressions are reused. The compiler always checks types and preserves strict floating-point order unless fast math is explicitly selected.
@@ -142,9 +136,9 @@ Aevrix's optional kernel language fuses data-parallel expressions and reductions
 python3 bench/run.py --rows 5000000 --rounds 11 --json build/benchmark.json
 ```
 
-Use `--lto` for optional link-time optimization, `--sanitize` for a diagnostic build, `--ubsan` for undefined-behavior checks alone, or `--threads N` to choose kernel worker count. `--release` enables up to four kernel workers and x86_64 CPU tuning. ARM64 release uses the generic CPU baseline; `--native` requests CPU-specific optimization. It does not enable fast math. See `bench/result.json` for RC4 measurements against optimized C. The current C benchmark receipt is in `tests/qualification-benchmarks.json`.
+Use `--lto` for optional link-time optimization, `--sanitize` for a diagnostic build, `--ubsan` for undefined-behavior checks alone, or `--threads N` to choose kernel worker count. `--release` enables up to four kernel workers and x86_64 CPU tuning. ARM64 release uses the generic CPU baseline; `--native` requests CPU-specific optimization. It does not enable fast math. See `bench/result.json` for historical measurements against optimized C. The current C benchmark receipt is in `tests/qualification-benchmarks.json`.
 
-## New in RC2
+## Projects, kernels and database integration
 
 - Deterministic local multi-file projects: `import "lib/math.aev";` at the beginning of a module. Imports are deduplicated and bounded; escaping the project root and cycles are rejected with source locations.
 - Fused native array-returning kernels (`u64[]`, `f64[]`, `bool[]` in the C ABI; numeric arrays in general programs). Large maps use disjoint output chunks and optional workers. The ABI rejects unequal lengths, null nonempty buffers, overlapping input/output, and byte-size overflow.

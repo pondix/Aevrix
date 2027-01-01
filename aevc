@@ -11,7 +11,7 @@ case "$(uname -s):$(uname -m)" in
 esac
 actual=""
 if [ -x "$EXE" ]; then actual=$("$EXE" --host 2>/dev/null || true); fi
-if [ -z "$actual" ] || { [ -n "$HOST" ] && [ "$actual" != "$HOST" ]; } || ! "$EXE" --version 2>/dev/null | grep -qxF '1.0.0 (native C++ frontend; language revision 10)'; then
+if [ -z "$actual" ] || { [ -n "$HOST" ] && [ "$actual" != "$HOST" ]; } || ! "$EXE" --version 2>/dev/null | grep -qxF '1.0.0 (native C++ frontend)'; then
     sh "$ROOT/install.sh" >&2
 fi
 exec "$EXE" "$@"

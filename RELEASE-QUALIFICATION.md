@@ -6,24 +6,24 @@ The repository is source-only. Qualification validates Markdown examples and the
 
 Production-targeted release candidate. Do not relabel this build as GA without the missing evidence and review. Work has focused on concrete correctness, deterministic resource lifetime, native performance and deployability.
 
-## Improvements in language revision 5
+## Typed application features
 
 - Value-copy records, explicit generic function specializations, memory-budgeted dictionaries, nonfatal parse results, native bounded scalar tasks, and offline package vendoring.
-- Expanded native regression and sanitizer coverage. See tests/qualification.json for this exact revision.
+- Expanded native regression and sanitizer coverage. See tests/qualification.json for the corresponding source digest.
 
-## Improvements in RC4
+## Cross-platform installation
 
 - Native host identity checks, OS/CPU-aware bootstrap, safe source distribution, Windows DLL lifetime and process launch fixes, native multipage preview and six native CI targets.
 - Local Linux x86_64: 72 tests passed, zero skipped; address/undefined sanitizer smoke and six runtime benchmark workloads passed. No other OS or architecture was executed in this environment.
 
-## Improvements in RC3
+## Native frontend
 
 - Native C++17 frontend, embedded runtime and Python-independent compiler, documentation and AI commands.
 - 76 new standard-library functions; local HTTP/AI schema tests with a mock service, not a live model.
 - Docker configuration for local code assistant and native applications. Docker not executed here.
-- Full native compiler suite rerun; direct LLVM backend and self-hosting remain future work.
+- Full native compiler suite rerun; direct LLVM kernel generation is now available; self-hosting remains outside the scope.
 
-## Improvements in RC2
+## Local projects and native kernels
 
 - Local project imports with deterministic deduplication, file and depth limits, cycle detection and project-root containment.
 - Fused native array-returning kernels with parallel chunks, strict floating point by default, eager common expression reuse, numeric managed array integration and foreign-buffer checks.

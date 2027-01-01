@@ -6,6 +6,7 @@ Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program l
 
 | Example | Source |
 |---|---|
+| Compact syntax | [`tutorials/quick.aev`](tutorials/quick.aev) |
 | Hello world | [`tutorials/hello.aev`](tutorials/hello.aev) |
 | Functions, recursion and range loops | [`tutorials/functions.aev`](tutorials/functions.aev) |
 | Everyday language features | [`tutorials/modern.aev`](tutorials/modern.aev) |

@@ -47,7 +47,7 @@ For .so/.dll/.dylib output, use a kernel source as the input and the extension f
 
 ## Syntax reference
 
-See [advanced language](ADVANCED-LANGUAGE.md) for complete revision 5 syntax, type rules, examples, async compute tasks and local packages. The native compiler is authoritative for revision 5; the Python reference covers earlier revisions.
+See [advanced language](ADVANCED-LANGUAGE.md) for complete advanced syntax, type rules, examples, async compute tasks and local packages. Use the native compiler for all current language features; the Python reference covers an earlier subset.
 
 A source file contains general functions (`fn`), records (`struct`), scalar compute functions (`task`) and/or top-level executable statements, or data-parallel kernels (`kernel`). These are separate module kinds in this release candidate. Identifiers are case-sensitive; use ASCII letters, digits and underscores, beginning with a letter or underscore. Comments begin with `//` or `#` and continue to the end of the line.
 
@@ -74,7 +74,26 @@ General programs can place executable statements after their optional function d
 
 Newlines or closing braces end complete statements; semicolons are optional, but separate multiple statements on one line with semicolons. Expressions may span multiple lines when incomplete (after an operator, inside a call, or inside a literal); return values must begin on the same line as return. Parentheses are optional around if/while conditions and for clauses. Use braces for blocks and else if for multiple conditions. Numeric array literals infer a single element type (u64 or f64); mixed and empty literals are rejected. Use array_u64(0) or array_f64(0) for empty arrays. Strings support + for concatenation. Existing explicit syntax and kernel syntax remain valid.
 
-### Everyday shorthand (revision 4)
+### Compact functions, declarations and ranges
+
+```aevrix
+fn square(x) => x * x
+fn label(name: str) -> str => "Hello, " + name
+
+total := 0
+for i in 1..6 {
+    total += square(i)
+}
+print(label("Aevrix"), total)
+```
+
+- Omitted general-function parameter types are `u64`. A `=>` body defaults to a `u64` result; declare a different result with `-> TYPE`. A block function without a result type still returns void.
+- `name := expression` declares a mutable local using the expression's static type. `let` remains immutable and `var` remains available; assigning to an undeclared name is still an error.
+- `for i in start..end` uses exclusive end bounds. Add `by step` for a positive u64 step, for example `0..10 by 2`. Both bounds and the step are evaluated once.
+- Expression bodies begin on the same line as the arrow; wrap a multiline expression in parentheses. A newline or semicolon ends the body. Tasks support the same general shorthand. Kernels can use `kernel total(a:u64[]) -> u64 => sum(a)`, preserving explicit ABI types.
+- See [simple syntax](SIMPLE-SYNTAX.md) for additional examples and exact behavior. The explicit forms compile with the same checks.
+
+### Everyday shorthand
 
 ```aevrix
 let prices = [10, 20, 30]
@@ -264,7 +283,7 @@ File errors, parse errors and unavailable database operations terminate with a r
 
 ## Extended standard library
 
-RC3 adds 76 APIs. The complete signature list is also available offline from the native compiler with `aevc stdlib`.
+The standard library includes a broad set of native APIs. The complete signature list is also available offline from the native compiler with `aevc stdlib`.
 
 ### Strings and text
 
@@ -829,14 +848,14 @@ For Windows PowerShell, set the model with `$env:AEVRIX_AI_MODEL = "YOUR_MODEL"`
 
 ### Compiler container only
 
-    docker build -t aevrix:rc3 .
-    docker run --rm -v "$PWD/work:/work" aevrix:rc3 --version
+    docker build -t aevrix:local .
+    docker run --rm -v "$PWD/work:/work" aevrix:local --version
 
 For deployment copy a target-compatible executable to the appropriate server or container. Install only the native client libraries your application uses.
 
 ## Performance & benchmarks
 
-Historical RC4 runtime measurements on the supplied Linux x86_64 execution environment using GCC, 5,000,000 rows, 11 randomized-order timing rounds per workload, median wall-clock time, with correctness checks against independent arithmetic and identical compiler optimization settings. Each implementation uses the same input arrays. The materialized C baselines receive preallocated scratch space; allocation is not timed. Array-map outputs are fully checked against independent arithmetic before timing; sampled outputs are checked on each timed call. General-program allocation overhead is not included in C ABI kernel timings.
+Recorded native runtime measurements on the supplied Linux x86_64 execution environment using GCC, 5,000,000 rows, 11 randomized-order timing rounds per workload, median wall-clock time, with correctness checks against independent arithmetic and identical compiler optimization settings. Each implementation uses the same input arrays. The materialized C baselines receive preallocated scratch space; allocation is not timed. Array-map outputs are fully checked against independent arithmetic before timing; sampled outputs are checked on each timed call. General-program allocation overhead is not included in C ABI kernel timings.
 
 <div class="chart">
 
@@ -1362,7 +1381,7 @@ Aevrix source**→**Lexer / parser**→**Typed representation**→**Fusion / par
 
 </div>
 
-The compiler frontend is implemented in C++17 and executes as a native program. The full direct LLVM backend and self-hosted compiler remain future work; the current compiler invokes a compatible GCC/Clang backend. The Python frontend is retained as a development reference, not called by the native compiler. Runtime C sources are embedded into the native compiler. General function expressions lower to sequenced C temporaries, allowing GCC/Clang to optimize while preserving evaluation semantics. Kernel ASTs support common reduction reuse, vector-expression fusion and compile-time selection of worker paths. Native runtime code handles OS integration, memory, I/O and database calls. No interpreter or bytecode VM is required for compiled native programs.
+The compiler frontend is implemented in C++17 and executes as a native program. The compiler invokes a compatible GCC/Clang C11 backend for general applications and can emit direct LLVM IR for typed compute kernels. The Python frontend is retained as a development reference, not called by the native compiler. Runtime C sources are embedded into the native compiler. General function expressions lower to sequenced C temporaries, allowing GCC/Clang to optimize while preserving evaluation semantics. Kernel ASTs support common reduction reuse, vector-expression fusion and compile-time selection of worker paths. Native runtime code handles OS integration, memory, I/O and database calls. No interpreter or bytecode VM is required for compiled native programs.
 
 ### Repository layout
 
@@ -1381,7 +1400,7 @@ The compiler frontend is implemented in C++17 and executes as a native program. 
 
 ## Production release qualification
 
-1.0.0 (GA candidate) is a production-targeted release candidate, not an unconditional GA release. Run the preflight from the complete source package.
+Run the platform-specific build and test commands from the complete source package.
 
     python3 verify.py
     python3 qualify.py --benchmark

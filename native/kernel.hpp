@@ -44,7 +44,7 @@ struct KernelParser:ParserBase{
         std::vector<Kernel> result;std::set<S> seen;
         while(t().v!="<eof>"){expect("kernel");k=Kernel{};k.name=name();if(!seen.insert(k.name).second)fail("duplicate kernel "+k.name);vars.clear();intern.clear();expect("(");
             if(!accept(")"))while(true){S n=name();expect(":");auto [ty,vec]=typ();if(vars.count(n))fail("duplicate parameter "+n);vars[n]=add("param",ty,vec,{},num(k.args.size()));k.args.push_back({n,ty,vec});if(accept(")"))break;expect(",");}
-            expect("->");auto [ty,vec]=typ();k.result=ty;expect("{");while(accept("let")){S n=name();if(vars.count(n))fail("duplicate binding "+n);expect("=");auto e=expr();expect(";");vars[n]=e;}expect("return");k.root=expr();expect(";");expect("}");
+            expect("->");auto [ty,vec]=typ();k.result=ty;if(accept("=>")){k.root=expr();if(!accept(";")&&t().v!="<eof>"&&t().source==ts.at(i-1).source&&t().line<=ts.at(i-1).line)fail("expected newline or semicolon after kernel expression");}else{expect("{");while(accept("let")){S n=name();if(vars.count(n))fail("duplicate binding "+n);expect("=");auto e=expr();expect(";");vars[n]=e;}expect("return");k.root=expr();expect(";");expect("}");}
             auto& e=k.nodes[k.root];if(e.vec!=vec||e.ty!=ty)fail("return must match "+ty+(vec?"[]":" scalar"));result.push_back(std::move(k));}
         require(!result.empty(),"expected at least one kernel");return result;
     }

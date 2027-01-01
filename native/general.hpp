@@ -34,7 +34,7 @@ struct General : ParserBase{
     S typ(bool allowVoid=false){auto x=take();if(!ctypes.count(x.v)||(!allowVoid&&x.v=="void"))throw Error(location(x)+"invalid type");return x.v;}
     bool scalar_type(const S& ty)const{return is(ty,{"u64","i64","f64","bool"});}
     S task_field(const S& ty)const{return ty=="bool"?"boolean":ty;}
-    Fn signature(){Fn f;f.task=accept("task");if(!f.task)expect("fn");f.name=name();expect("(");std::set<S> seen;if(!accept(")"))while(true){S n=name();expect(":");S ty=typ();if(!seen.insert(n).second)fail("duplicate parameter "+n);f.args.push_back({n,ty});if(accept(")"))break;expect(",");}f.result=accept("->")?typ(true):"void";if(f.task){if(f.name=="main"||!scalar_type(f.result)||f.args.size()>8)fail("task requires a scalar result and at most eight scalar parameters");for(auto& p:f.args)if(!scalar_type(p.ty))fail("task parameters must be scalar");}return f;}
+    Fn signature(){Fn f;f.task=accept("task");if(!f.task)expect("fn");f.name=name();expect("(");std::set<S> seen;if(!accept(")"))while(true){S n=name();S ty=accept(":")?typ():"u64";if(!seen.insert(n).second)fail("duplicate parameter "+n);f.args.push_back({n,ty});if(accept(")"))break;expect(",");}f.result=accept("->")?typ(true):"void";if(f.task){if(f.name=="main"||!scalar_type(f.result)||f.args.size()>8)fail("task requires a scalar result and at most eight scalar parameters");for(auto& p:f.args)if(!scalar_type(p.ty))fail("task parameters must be scalar");}return f;}
     Record record_decl(S& n){
         expect("struct");auto token=take();n=token.v;
         if(!ident(n)||reserved(n)||externs.count(n))fail("invalid struct name "+n);
@@ -99,8 +99,10 @@ struct General : ParserBase{
     void end_statement(){if(!accept(";")&&!boundary())fail("expected newline or ';' after statement");}
     std::pair<Lines,bool> statement(){
         Guard guard(*this);
-        if(is(t().v,{"let","var"})){
-            bool m=take().v=="var";S n=name();if(vars.count(n))fail("duplicate variable "+n);S declared=accept(":")?typ():"";expect("=");auto e=expr();end_statement();
+        if(is(t().v,{"let","var"})||(ident(t().v)&&ts.at(i+1).v==":=")){
+            bool short_decl=ts.at(i+1).v==":=";bool m=short_decl||take().v=="var";S n=name();if(vars.count(n))fail("duplicate variable "+n);
+            S declared;if(short_decl)expect(":=");else{declared=accept(":")?typ():"";expect("=");}
+            auto e=expr();end_statement();
             if(e.ty=="void"||(!declared.empty()&&declared!=e.ty))fail("invalid initializer type");
             S cn=fresh();vars[n]={e.ty,cn,m};if(owns(e.ty))scopes.back().push_back({e.ty,cn});e.pre.push_back(ctype(e.ty)+" "+cn+" = "+consume(e)+";");append(e.pre,release(e.owned));return {std::move(e.pre),false};
         }
@@ -117,18 +119,27 @@ struct General : ParserBase{
         }
         if(accept("for")){
             bool paren=accept("(");S n=name();expect("in");
-            if(t().v!="range"){
-                auto a=expr();if(paren)expect(")");if(!is(a.ty,{"u64s","f64s"}))fail("for requires a numeric array or range");if(vars.count(n))fail("duplicate variable "+n);
-                S holder=fresh(),ix=fresh(),el=fresh(),ty=a.ty.substr(0,a.ty.size()-1);
-                a.pre.push_back(ctype(a.ty)+" "+holder+" = "+consume(a)+";");append(a.pre,release(a.owned));
-                scopes.push_back(Values{{a.ty,holder}});vars[n]={ty,el,false};loops.push_back(scopes.size());
-                auto b=block();loops.pop_back();vars.erase(n);scopes.pop_back();
-                a.pre.push_back("for (uint64_t "+ix+"=0; "+ix+"<"+holder+".len; ++"+ix+") {");
-                a.pre.push_back("    "+ctype(ty)+" "+el+" = "+holder+".data["+ix+"];");
-                append(a.pre,indent(b.first));a.pre.push_back("}");append(a.pre,release(Values{{a.ty,holder}}));return {std::move(a.pre),false};
+            Expr s,e,step;bool stepped=false;
+            if(accept("range")){
+                expect("(");s=expr();
+                if(accept(",")){e=expr();if(accept(",")){step=expr();stepped=true;}}
+                else{e=std::move(s);s={"u64","UINT64_C(0)",{}, {}};}expect(")");
+            }else{
+                auto a=expr();
+                if(accept("..")){
+                    s=std::move(a);e=expr();if(accept("by")){step=expr();stepped=true;}
+                }else{
+                    if(paren)expect(")");if(!is(a.ty,{"u64s","f64s"}))fail("for requires a numeric array or range");if(vars.count(n))fail("duplicate variable "+n);
+                    S holder=fresh(),ix=fresh(),el=fresh(),ty=a.ty.substr(0,a.ty.size()-1);
+                    a.pre.push_back(ctype(a.ty)+" "+holder+" = "+consume(a)+";");append(a.pre,release(a.owned));
+                    scopes.push_back(Values{{a.ty,holder}});vars[n]={ty,el,false};loops.push_back(scopes.size());
+                    auto b=block();loops.pop_back();vars.erase(n);scopes.pop_back();
+                    a.pre.push_back("for (uint64_t "+ix+"=0; "+ix+"<"+holder+".len; ++"+ix+") {");
+                    a.pre.push_back("    "+ctype(ty)+" "+el+" = "+holder+".data["+ix+"];");
+                    append(a.pre,indent(b.first));a.pre.push_back("}");append(a.pre,release(Values{{a.ty,holder}}));return {std::move(a.pre),false};
+                }
             }
-            expect("range");expect("(");auto s=expr();Expr e,step;bool stepped=false;
-            if(accept(",")){e=expr();if(accept(",")){step=expr();stepped=true;}}else{e=std::move(s);s={"u64","UINT64_C(0)",{}, {}};}expect(")");if(paren)expect(")");if(s.ty!="u64"||e.ty!="u64"||(stepped&&step.ty!="u64"))fail("range bounds and step must be u64");if(vars.count(n))fail("duplicate variable "+n);
+            if(paren)expect(")");if(s.ty!="u64"||e.ty!="u64"||(stepped&&step.ty!="u64"))fail("range bounds and step must be u64");if(vars.count(n))fail("duplicate variable "+n);
             auto lo=scalar(std::move(s)),hi=scalar(std::move(e));S cn=fresh(),inc="++"+cn;append(lo.second,hi.second);
             if(stepped){auto st=scalar(std::move(step));append(lo.second,st.second);lo.second.push_back("if ("+st.first+" == 0) av_fail(\"range step must be positive\");");inc=cn+" = ("+hi.first+" - "+cn+" <= "+st.first+") ? "+hi.first+" : "+cn+" + "+st.first;}
             vars[n]={"u64",cn,false};loops.push_back(scopes.size());auto b=block();loops.pop_back();vars.erase(n);

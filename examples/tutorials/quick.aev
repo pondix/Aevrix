@@ -1,0 +1,7 @@
+fn square(x) => x * x
+
+total := 0
+for i in 1..6 {
+    total += square(i)
+}
+print("Total:", total)

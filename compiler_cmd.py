@@ -16,7 +16,7 @@ def compiler_command():
     try:
         version=subprocess.run([str(exe),'--version'],capture_output=True,text=True,timeout=5)
         host=subprocess.run([str(exe),'--host'],capture_output=True,text=True,timeout=5)
-        valid=version.returncode==0 and version.stdout.strip()=='1.0.0 (native C++ frontend; language revision 10)' and host.returncode==0 and host.stdout.strip()==expected
+        valid=version.returncode==0 and version.stdout.strip()=='1.0.0 (native C++ frontend)' and host.returncode==0 and host.stdout.strip()==expected
     except (OSError,subprocess.TimeoutExpired): valid=False
     if not valid or any(x.stat().st_mtime>exe.stat().st_mtime for x in inputs):
         if sys.platform=='win32': subprocess.run(['cmd','/c',str(ROOT/'install.cmd')],cwd=ROOT,check=True)

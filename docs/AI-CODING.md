@@ -42,10 +42,10 @@ Each command creates a new `.aev` file and an adjacent `.review.md` report. The 
   --review-model YOUR_REVIEW_MODEL --review-rounds 3 --attempts 3
 ```
 
-- `--review-rounds 1..3` bounds review calls (default 2). A revision is attempted only when the reviewer asks for a change and another review remains. Three reviews permit up to two reviewed rewrites.
+- `--review-rounds 1..3` bounds review calls (default 2). A rewrite is attempted only when the reviewer asks for a change and another review remains. Three reviews permit up to two reviewed rewrites.
 - `--attempts 1..5` bounds writer calls per draft (default 3). The maximum is 18 model requests with three reviews and five writer attempts.
 - `--report FILE.md` selects a new report path instead of the default `output.review.md`.
-- Reports distinguish an advisory reviewer verdict, unresolved findings at the review limit, malformed review responses, identical rewrites and rejected revisions. If a replacement cannot pass the compiler check, the last checked draft is retained. The command succeeds when a checked draft and its report were saved; that does not mean all reviewer findings were resolved.
+- Reports distinguish an advisory reviewer verdict, unresolved findings at the review limit, malformed review responses, identical rewrites and rejected rewrites. If a replacement cannot pass the compiler check, the last checked draft is retained. The command succeeds when a checked draft and its report were saved; that does not mean all reviewer findings were resolved.
 - If the first draft cannot pass, nothing is saved and exit status 2 is returned. Transport/provider failures may stop the workflow before files are saved. Existing output and report files are never overwritten.
 - The model receives only task, source, explicitly selected context/evidence, compiler diagnostics and preceding review feedback. It cannot invoke shell commands or run generated code. Model assessments are advisory; compiler checks are not proof of correct behavior.
 

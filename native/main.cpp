@@ -192,7 +192,7 @@ inline int main_impl(int argc,char** argv){
     }
 
     if(argc==2&&S(argv[1])=="--host"){std::cout<<platform()<<"-"<<arch()<<"\n";return 0;}
-    if(argc==2&&S(argv[1])=="--version"){std::cout<<VERSION<<" (native C++ frontend; language revision 10)\n";return 0;}if(argc==1||(argc==2&&is(S(argv[1]),{"--help","-h"}))){help();return argc==1?1:0;}
+    if(argc==2&&S(argv[1])=="--version"){std::cout<<VERSION<<" (native C++ frontend)\n";return 0;}if(argc==1||(argc==2&&is(S(argv[1]),{"--help","-h"}))){help();return argc==1?1:0;}
     if(S(argv[1])=="cluster")return cluster_main(argc,argv);
     if(S(argv[1])=="pkg")return package_main(argc,argv);
     if(S(argv[1])=="ai")return ai_main(argc,argv);

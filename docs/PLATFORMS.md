@@ -1,6 +1,6 @@
-# Native OS release guide — Aevrix 1.0.0 (GA candidate)
+# Native OS release guide — Aevrix
 
-The source archive intentionally starts without a host-specific active compiler. Build with the native architecture toolchain. The 1.0.0 code is a GA candidate.
+The source archive intentionally starts without a host-specific active compiler. Build with the native architecture toolchain.
 
 | OS | CPU | Toolchain |
 | --- | --- | --- |

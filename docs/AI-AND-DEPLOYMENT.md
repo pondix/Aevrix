@@ -77,9 +77,9 @@ The Ollama service is private to the Compose network; it has no published host p
 
 For a compiler-only container without AI:
 ```sh
-docker build -t aevrix:rc3 .
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/work:/work" aevrix:rc3 --version
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/work:/work" aevrix:rc3 build app.aev --release
+docker build -t aevrix:local .
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/work:/work" aevrix:local --version
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/work:/work" aevrix:local build app.aev --release
 ```
 
 ## Deploy

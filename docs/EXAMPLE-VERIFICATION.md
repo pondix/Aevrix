@@ -1,6 +1,6 @@
 # Tutorial verification
 
-Linux x86_64 language revision 5: 34 examples compiled; 22 local execution outputs passed; 12 external-service tutorials compiled.
+Historical Linux x86_64 example verification: 34 examples compiled; 22 local execution outputs passed; 12 external-service tutorials compiled.
 
 Source digest: `3316aa54276853d3f931e99708708d3c7007ce802980b5dea3a134cd2d7f20cb`.
 

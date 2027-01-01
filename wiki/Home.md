@@ -4,6 +4,7 @@ Run commands from the extracted Aevrix source repository root. Bootstrap once wi
 
 ## Tutorials
 
+- [Simple syntax](Simple-Syntax)
 - [Language basics and CLI](Language-Examples)
 - [Arrays, numeric processing and files](Data-Examples)
 - [Direct LLVM compute backend](Performance-Backend)
@@ -13,6 +14,6 @@ Run commands from the extracted Aevrix source repository root. Bootstrap once wi
 - [AI chat, embeddings and development](AI-Examples)
 - [AI coding and optimization](AI-Coding)
 
-## Status
+## Getting started
 
-Aevrix is a GA candidate. These tutorials use actual source files; availability of external services and target OS qualification are separate.
+These tutorials use actual source files. Start with the [simple syntax guide](Simple-Syntax), then explore native kernels, databases, and AI development.

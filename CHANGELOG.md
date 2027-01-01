@@ -1,18 +1,28 @@
-## 1.0.0 — compiler revision 10
+# Aevrix change log
+
+## Compact syntax
+
+- Expression-bodied functions, tasks and kernels using `=>`.
+- Default unsigned function parameter and expression result types, with explicit types supported.
+- Mutable inferred local declarations using `:=`.
+- Exclusive ranges using `start..end` and optional `by step`.
+- The same checked native lowering, with legacy forms retained.
+
+## AI development and code review
 
 - Native develop/evolve workflows: write, compiler-check, review, revise, and record an advisory review report.
-- Optional reviewer model; bounded calls, strict review verdict protocol and last-checked-draft retention on rejected revisions.
+- Optional reviewer model; bounded calls, strict review verdict protocol and last-checked-draft retention on rejected rewrites.
 - Optional trusted-program paired comparison harness: identical release builds, test-case output checks, randomized samples and reproducible JSON measurements.
 - Twelve additional regression checks (eight native AI workflow checks and four comparison-harness checks).
 
-## 1.0.0 — compiler revision 9
+## AI coding assistant
 
 - Native autocode, fix and improve commands with bounded compiler-diagnostic repair loops.
 - Read-only code review and optimization suggestions, explicit module context and benchmark data.
 - In-memory project checking using the standard compiler importer; no model-directed filesystem access, execution or in-place edits.
 - Twelve deterministic workflow regression tests covering both model API formats.
 
-## 1.0.0 — compiler revision 8
+## Adaptive native optimization
 
 - Adaptive cache-line-aligned non-temporal stores for large x86-64 maps, with bounded prefix/tail and a publication fence.
 - Cache-line-aware parallel map partitions on all supported targets and a bounded reusable Linux worker pool.
@@ -20,7 +30,7 @@
 - Fuse additive integer reductions modulo 2^64; lazy zero-arm masks and target-selected integer multiply vectorization.
 - Benchmark comparisons with previous direct LLVM builds and four new regression tests.
 
-## 1.0.0 — compiler revision 7
+## Direct LLVM and distributed execution
 
 - Native distributed u64 map and single sum/count execution, with bounded chunks, multiple concurrent processes, SSH remote hosts and atomic map output.
 
@@ -30,23 +40,23 @@
 - Inspect IR with `emit-ir`; compare LLVM, C-emitted Aevrix and C with paired benchmarks.
 - Eight backend regression tests for widths, parity, ABI, odd sizes, strict and relaxed floating point, concurrency and hybrid executable builds.
 
-## 1.0.0 — performance revision 6
+## Ownership and worker scheduling
 
 - Eliminate redundant retain/release for owned expression transfers.
 - Preserve exact-order strict dot reductions while scheduling independent products.
 - Synchronous system worker dispatch on macOS and Windows; unchanged POSIX pthread lifecycle.
 - Same-round previous-compiler benchmark comparisons and new ownership workloads.
 
-# Language revision 5
+## Statically typed application features
 
 - Native value-copy records with deterministic managed-field ownership.
 - Explicit generic function specialization with bounded compile-time expansion.
 - Five typed string-key dictionaries, checked lookup, fallback lookup, removal and resizing.
 - Nonfatal signed/unsigned parsing, native asynchronous scalar tasks with bounded worker counts and error results.
 - Native local project initialization, package vendoring, listing, removal, check, build and run.
-- Updated native AI context, extended documentation, examples and Wiki; legacy Python reference stays at revision 4.
+- Updated native AI context, extended documentation, examples and Wiki; legacy Python reference supports the earlier syntax subset.
 
-# Language revision 4
+## Everyday programming utilities
 
 - Native one-command compile and run, including program arguments and exit status.
 - Checked compound assignments; explicit i64/u64 literals; overflow-safe stepped ranges.
@@ -54,7 +64,7 @@
 - Updated reference compiler, AI context, language reference, Wiki and tutorial catalog.
 - Regression tests for new syntax, ownership, failure paths and CLI behavior.
 
-# Syntax revision 3 — simple general-purpose code
+## General-purpose syntax
 
 - Run statements directly at file scope, after optional function declarations; imported modules remain declaration-only.
 - Optional semicolons and control-clause parentheses; omitted void return annotations.
@@ -62,20 +72,20 @@
 - Preserve statically checked types, existing explicit syntax, managed ownership, and native backend.
 - Update the native AI coding prompt, reference parser, tutorials, Wiki and full language reference.
 
-# Performance revision 2 — Windows compatibility
+## Windows compatibility
 
 - Identify the native Windows toolchain under emulated command shells and retain the compiled host check.
 - Accept LF and CRLF database bridge headers while preserving payload bytes and rejecting malformed or NUL-containing responses.
 - Add regression coverage for both response framings and invalid responses.
 
-# Performance revision 1
+## Native runtime optimization
 
 - Compile only the runtime units needed by typed builtin calls, with explicit JSON/HTTP transitive dependencies.
 - Inline checked unsigned integer division/remainder, bit operations, and call-depth accounting.
 - Specialized in-place u64 introsort with bounded recursion, insertion sort for small partitions and heapsort fallback.
-- Add deterministic correctness tests, same-host before/after benchmarks, and revision-aware launcher checks.
+- Add deterministic correctness tests, same-host before/after benchmarks, and compiler compatibility checks.
 
-# 1.0.0-rc.4 — cross-platform release hardening
+## Cross-platform installation
 
 - Source-only portable distribution; host architecture and release checks prevent reusing incompatible compiler binaries.
 - Windows native process launch, explicit shared DLL exports, deterministic DLL unloading in regression tests and benchmarks, and exact smoke output checks.
@@ -83,17 +93,17 @@
 - Native multi-page static site preview with explicit file allowlist.
 - Qualification checks actual compiler target and does not count skipped tests as complete.
 
-# Aevrix release notes
+## Earlier implementation notes
 
-## 1.0.0-rc.3
+### Native frontend and AI
 
 - Native C++17 compiler frontend and embedded runtime; no mandatory Python, portable bootstraps for Windows/macOS/Linux.
 - 76 new builtin APIs spanning strings, math, checked conversions, arrays, files, system clocks, JSON, native HTTP, chat and embeddings.
 - Native AI coding assistant: generate, explain, fix; source drafts type-checked and never executed automatically.
 - Docker developer configuration with private Ollama service and model selection. Native local documentation server and full API reference.
-- Direct LLVM backend, self-hosting and production qualification remain unfinished.
+- Direct LLVM kernel support was added subsequently; self-hosting is not implemented.
 
-## 1.0.0-rc.2
+### Native kernel and connector foundations
 
 ### Compiler and performance
 - Support local project imports with deterministic declaration order, shared project-wide symbols, duplicate import elimination, root containment and resource bounds.
