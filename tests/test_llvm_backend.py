@@ -28,6 +28,10 @@ kernel strict_dot(a:f64[],b:f64[])->f64{return sum(a*b);}
 kernel float_map(a:f64[],b:f64[],scale:f64)->f64[]{return select(b!=0.0,a/b + scale,-a);}
 kernel float_reduce(a:f64[])->f64{return sum(a + 0.125);}
 kernel fused(a:u64[],b:u64[])->u64{return sum(a)+sum(a*b)+sum(b);}
+kernel masked(a:u64[],b:u64[],selector:u64[],wanted:u64)->u64{
+    return sum(select(selector==wanted,a*b,0));
+}
+kernel simple_map(a:u64[],b:u64[])->u64[]{return (a^b)*3;}
 '''
 def call(lib,name,types):
     f=getattr(lib,'av_'+name);f.argtypes=types;f.restype=c.c_int;return f
@@ -84,6 +88,37 @@ class LLVMBackendTests(unittest.TestCase):
                         expected=sum((x*y if x>limit and flag else y+1)+x*x+(x!=y) for x,y in zip(aa,bb))&MASK
                         self.assertEqual(g(a,n,b,n,limit,flag,c.byref(s)),0)
                         self.assertEqual(s.value,expected)
+
+    def test_masked_independent_selector_and_wrapping(self):
+        # The predicate is a separate array; exercise every selectivity and
+        # both unsigned wraparound and the remainder of an odd-sized loop.
+        rng=random.Random(813)
+        for n in (0,1,7,17,1027):
+            a=[rng.getrandbits(64) for _ in range(n)]
+            b=[rng.getrandbits(64) for _ in range(n)]
+            aa=(U*n)(*a);bb=(U*n)(*b)
+            for mask in ([0]*n,[1]*n,[i%8 for i in range(n)]):
+                mm=(U*n)(*mask);expected=sum(x*y for x,y,z in zip(a,b,mask) if z==1)&MASK
+                for name,lib in self.compilers.items():
+                    with self.subTest(n=n,backend=name):
+                        fn=call(lib,'masked',[c.POINTER(U),N,c.POINTER(U),N,c.POINTER(U),N,U,c.POINTER(U)])
+                        out=U()
+                        self.assertEqual(fn(aa,n,bb,n,mm,n,1,c.byref(out)),0)
+                        self.assertEqual(out.value,expected)
+
+    def test_auto_masked_ir_and_simple_map(self):
+        path=self.d/'masked.ll';self.invoke('emit-ir',self.src,'-o',path)
+        text=path.read_text()
+        masked=text.split('@av_ir_leaf_masked',1)[1].split('}',1)[0]
+        if __import__('platform').machine().lower() in ('aarch64','arm64'):
+            self.assertIn('phi i64',masked)
+            simple=text.split('@av_ir_leaf_simple_map',1)[1].split('}',1)[0]
+            self.assertIn('<4 x i64>',simple)
+        fn=call(self.compilers['auto'],'simple_map',[c.POINTER(U),N,c.POINTER(U),N,c.POINTER(U),N])
+        for n in (0,1,3,4,5,7,31,1031):
+            aa=(U*n)(*[MASK-i for i in range(n)]);bb=(U*n)(*range(n));out=(U*n)()
+            self.assertEqual(fn(aa,n,bb,n,out,n),0)
+            self.assertEqual(list(out),[((x^y)*3)&MASK for x,y in zip(aa,bb)])
 
     def test_bool_map_and_external_alias_errors(self):
         for name,lib in self.compilers.items():

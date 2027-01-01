@@ -1,5 +1,11 @@
 # Aevrix change log
 
+## ARM64 kernel and qualification improvements
+
+- LLVM can keep equality-filtered integer payloads lazy when the predicate uses an independent selector array on ARM64.
+- Simple ARM64 integer maps use four logical lanes (two NEON vectors), with scalar tails and fallback for general multiplication. Apple ARM64 parallel maps align interior chunk boundaries to 128 bytes.
+- Local qualification uses two isolated regression-module processes by default when multiple CPUs are available, reuses the selected compiler, and retains per-workload fastest Aevrix/C timing ratios. Benchmarks remain serial. Leak detection is probed with an intentional leak separately from ASan/UBSan. These target-specific changes require fresh measurements on each target.
+
 ## Value types and native SQL
 
 - Generic value records, nested specialization, statically dispatched value classes and checked result propagation.

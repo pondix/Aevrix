@@ -32,13 +32,27 @@ inline bool ir_sparse_select(const Kernel& k,size_t id){
     if(n.op!="select"||n.ty!="u64")return false;
     auto zero=[&](size_t x){return k.nodes[x].op=="literal"&&k.nodes[x].value=="UINT64_C(0)";};
     if(!zero(n.args[1])&&!zero(n.args[2]))return false;
-    size_t arm=zero(n.args[1])?n.args[2]:n.args[1];std::set<size_t> seen;std::set<S> arrays;
-    std::vector<size_t> todo{arm};
-    while(!todo.empty()){size_t i=todo.back();todo.pop_back();if(!seen.insert(i).second)continue;
-        const auto& x=k.nodes[i];if(x.op=="param"&&x.vec)arrays.insert(x.value);
-        for(auto a:x.args)todo.push_back(a);
-    }
-    return arrays.size()>=3;
+    size_t arm=zero(n.args[1])?n.args[2]:n.args[1];
+    auto inputs=[&](size_t root){
+        std::set<size_t> seen;std::set<S> arrays;std::vector<size_t> todo{root};
+        while(!todo.empty()){
+            size_t i=todo.back();todo.pop_back();if(!seen.insert(i).second)continue;
+            const auto& x=k.nodes[i];if(x.op=="param"&&x.vec)arrays.insert(x.value);
+            for(auto a:x.args)todo.push_back(a);
+        }
+        return arrays;
+    };
+    auto payload=inputs(arm);
+    if(payload.size()>=3)return true;
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
+    // Equality-filtered two-input payloads may have a third, independent
+    // selector column. Keep payload loads and full-width multiplication
+    // conditional when the zero arm is the unmatched case.
+    if(payload.size()<2||!zero(n.args[2])||k.nodes[n.args[0]].op!="==")return false;
+    auto predicate=inputs(n.args[0]);
+    for(const auto& array:predicate)if(!payload.count(array))return true;
+#endif
+    return false;
 }
 inline bool ir_vector_safe(const Kernel& k,const Subs& reds,bool relaxed){
     // Strict f64 reduction must keep left-to-right accumulation. Division can
@@ -49,7 +63,22 @@ inline bool ir_vector_safe(const Kernel& k,const Subs& reds,bool relaxed){
 inline unsigned ir_width(const Kernel& k,const Subs& reds,bool relaxed,unsigned request){
     if(!ir_vector_safe(k,reds,relaxed))return 1;
     if(request)return request;
-    if(mapresult(k))return 1; // target selects normal map vector width
+    if(mapresult(k)){
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
+        // Four independent u64 elements expose two NEON vectors to the
+        // optimizer for simple integer maps; avoid forcing expensive general
+        // i64 multiplies into software-emulated vector operations.
+        if(k.result=="u64"){
+            for(const auto& n:k.nodes)if(n.op=="*"&&n.ty=="u64"){
+                auto cheap=[](const Node& v){return v.op=="literal"&&
+                    is(v.value,{"UINT64_C(0)","UINT64_C(1)","UINT64_C(2)","UINT64_C(3)","UINT64_C(4)","UINT64_C(8)","UINT64_C(16)"});};
+                if(!cheap(k.nodes[n.args[0]])&&!cheap(k.nodes[n.args[1]]))return 1;
+            }
+            return 4;
+        }
+#endif
+        return 1; // target selects normal map vector width
+    }
     // Let LLVM choose target-width vectorization and independent accumulators
     // for relaxed floating-point reductions instead of forcing narrow lanes.
     if(relaxed)for(auto& [id,r]:reds)if(k.nodes[id].ty=="f64")return 1;

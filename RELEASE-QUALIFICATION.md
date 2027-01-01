@@ -47,13 +47,15 @@ Production-targeted release candidate. Do not relabel this build as GA without t
 ```sh
 python3 verify.py
 python3 test.py
-python3 qualify.py --benchmark
+python3 qualify.py
 python3 qualify.py --production --evidence-dir collected-evidence
 ```
 
 The strict gate intentionally exits nonzero while any required evidence is absent. A normal local candidate qualification produces a receipt even when the broader production gate is blocked.
 
-Run `qualify.py` on each target: Linux x86_64 and arm64; macOS Intel and Apple Silicon; Windows x86_64 and arm64. Use `--leak-check` on a host where LeakSanitizer is supported; if sanitizer tooling is absent, use `--skip-sanitizers` for that platform and provide sanitizer evidence separately. Run the live connector checks with explicitly configured test endpoints; copy the generated receipts into an evidence directory. The supplied CI workflow is a starting point, not pre-executed evidence.
+Qualification runs benchmarks by default, prints regression progress and per-module durations, and records fastest Aevrix/C timing ratios per workload. Use `--jobs 1` for sequential debugging; the default is two isolated regression modules on multicore hosts. Benchmark ratios are measured outcomes, not a guarantee of winning every workload.
+
+Run `qualify.py` on each target: Linux x86_64 and arm64; macOS Intel and Apple Silicon; Windows x86_64 and arm64. LeakSanitizer is probed independently by default; use `--leak-check` to require working detection and a clean fixture; if sanitizer tooling is absent, use `--skip-sanitizers` for that platform and provide sanitizer evidence separately. Run the live connector checks with explicitly configured test endpoints; copy the generated receipts into an evidence directory. The supplied CI workflow is a starting point, not pre-executed evidence.
 
 The gate checks that receipt fingerprints match this implementation/test source. Receipts are unsigned; release owners must verify provenance and the appropriateness of each test before approval. A human security/performance/release review receipt must contain the same source_sha256, reviewer identifier, and boolean security_review, performance_review and release_review fields. Do not create a review receipt without actually reviewing the code. Passing the evidence gate is not automatic approval or a warranty.
 

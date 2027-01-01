@@ -178,7 +178,10 @@ inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsign
             append(code,{"    if ("+n+" >= "+th+"u * AV_MIN_WORKER_ROWS) {","        "+job+" jobs["+th+"];",
                 "        size_t base="+n+"/"+th+",rem="+n+"%"+th+",offset=0;",
                 "        for(size_t j=0;j<"+th+";++j) {",map?"            size_t end=(j+1)*base+((j+1)<rem?(j+1):rem);":"            jobs[j].len=base+(j<rem);"});
-            if(map)append(code,{"            if(j+1<"+th+"u){size_t line=64u/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
+            if(map)append(code,{"#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))",
+                                "            const size_t cache_line_bytes=128u;",
+                                "#else","            const size_t cache_line_bytes=64u;","#endif",
+                                "            if(j+1<"+th+"u){size_t line=cache_line_bytes/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
                                 "            jobs[j].len=end-offset;"});
             populate("jobs[j]",true,"            ");
             append(code,{"            offset+=jobs[j].len;","        }",

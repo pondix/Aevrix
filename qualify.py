@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Aevrix release qualification. Never equate local success with production GA."""
-import argparse,datetime,json,os,platform,re,subprocess,sys,tempfile,time,threading
+import argparse,datetime,json,os,platform,re,subprocess,sys,tempfile,time,threading,shlex
 from pathlib import Path
 from integration.run import digest
 from release.gate import evaluate, read_receipts, MIN_TESTS
@@ -36,14 +36,37 @@ def run(args,env=None,timeout=300,live=False):
             reader.join()
         print(f'  Finished in {time.monotonic()-started:.1f}s (exit {proc.returncode})',flush=True)
         return subprocess.CompletedProcess(args,proc.returncode,''.join(lines),'')
+def leak_probe(directory):
+    # Prove that the actual C sanitizer runtime detects a known leak before
+    # claiming a clean fixture passed LeakSanitizer. Keep the ASan/UBSan
+    # result independent of platform support and process-tracing restrictions.
+    source=directory/'leak_probe.c'
+    exe=directory/('leak_probe.exe' if sys.platform=='win32' else 'leak_probe')
+    source.write_text('#include <stdlib.h>\nint main(void) { void *p=malloc(97); if(!p)return 2; ((volatile unsigned char*)p)[0]=42; p=0; return 0; }\n')
+    cc=shlex.split(os.environ.get('CC') or ('gcc' if sys.platform=='win32' else 'cc'))
+    build=run(cc+['-std=c11','-O0','-g','-fsanitize=address,undefined',str(source),'-o',str(exe)],timeout=120)
+    log=build.stdout+build.stderr
+    if build.returncode:return 'failed',log
+    env={**os.environ,'ASAN_OPTIONS':'detect_leaks=1:abort_on_error=0','UBSAN_OPTIONS':'halt_on_error=1','LSAN_OPTIONS':'exitcode=23'}
+    test=run([str(exe)],env=env,timeout=60)
+    output=test.stdout+test.stderr;log+=output
+    lower=output.lower()
+    if 'leaksanitizer does not work under ptrace' in lower:return 'unsupported_environment',log
+    if 'detect_leaks is not supported' in lower or 'leak detection is not supported' in lower:return 'unsupported_toolchain',log
+    if test.returncode==23 and 'detected memory leaks' in lower and '97 byte' in lower:return 'available',log
+    # A successful run without a report is not evidence that leak detection
+    # works; never silently convert it into a pass.
+    return ('unverified' if test.returncode==0 else 'failed'),log
+
 def write(path,data):path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(data,indent=2)+'\n')
 def local_failed(evidence):
     return (evidence['core']!='passed' or evidence['documentation']!='passed'
             or evidence['test_count']<MIN_TESTS or evidence['skipped_tests']!=0
             or evidence['sanitizers']['address_undefined']=='failed'
-            or evidence['sanitizers']['leak']=='failed' or evidence['benchmarks']=='failed')
+            or evidence['sanitizers']['leak']=='failed' or evidence['benchmarks']=='failed'
+            or (evidence.get('leak_required',False) and evidence['sanitizers']['leak']!='passed'))
 def local_summary(evidence):
-    status='FAILED' if local_failed(evidence) else ('PARTIAL' if evidence['benchmarks']!='passed' or evidence['sanitizers']['address_undefined']!='passed' or evidence['sanitizers']['leak']=='skipped' else 'PASSED')
+    status='FAILED' if local_failed(evidence) else ('PARTIAL' if evidence['benchmarks']!='passed' or evidence['sanitizers']['address_undefined']!='passed' or evidence['sanitizers']['leak'] not in ('passed','unsupported_toolchain') else 'PASSED')
     return ('Local qualification: '+status+' ('+evidence['platform']+')\n'
             +f"  Regression tests: {evidence['test_count']} run, {evidence['skipped_tests']} skipped — {evidence['core']}\n"
             +f"  Documentation: {evidence['documentation']}\n"
@@ -58,56 +81,81 @@ def main():
     p.add_argument('--verbose',action='store_true',help='print full test logs')
     p.add_argument('--evidence-dir',type=Path,help='directory of receipts from actual target runs')
     p.add_argument('--review',type=Path,help='human release/security review receipt for this source digest')
+    p.add_argument('--jobs',type=int,default=min(2,os.cpu_count() or 1),help='isolated regression modules to run concurrently (1 = sequential)')
     args=p.parse_args()
-    if args.leak_check is None:args.leak_check=sys.platform.startswith('linux')
+    if not 1<=args.jobs<=8:p.error('--jobs must be 1..8')
     if args.rows<=0:p.error('--rows must be positive')
     args.report=args.report.resolve();args.report.parent.mkdir(parents=True,exist_ok=True)
     identity=digest()
     evidence={'version':'1.0.0','source_sha256':identity,'platform':platform_id(),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'core':'not_run','documentation':'not_run','sanitizers':{'address_undefined':'not_run','leak':'not_run'},'benchmarks':'not_run'}
+    evidence['leak_required']=args.leak_check is True
     evidence['ci_run_id']=os.environ.get('GITHUB_RUN_ID','')
     evidence['ci_commit']=os.environ.get('GITHUB_SHA','')
     print('Aevrix local qualification:',evidence['platform'],flush=True)
     print('Running compiler, runtime and documentation checks…',flush=True)
-    host=run([*compiler_command(),'--host']).stdout.strip()
+    compiler=compiler_command()
+    host=run([*compiler,'--host']).stdout.strip()
     expected=platform_id().replace('darwin-','macos-').replace('win32-','windows-')
     evidence['compiler_host']=host
     import hashlib
-    evidence['compiler_sha256']=hashlib.sha256(Path(compiler_command()[0]).read_bytes()).hexdigest()
+    evidence['compiler_sha256']=hashlib.sha256(Path(compiler[0]).read_bytes()).hexdigest()
     if host!=expected:
         raise SystemExit(f'Native compiler target mismatch: {host}, expected {expected}')
-    t=run([sys.executable,'-u','test.py'],timeout=900,live=True)
+    validated_env={**os.environ,'AEVRIX_COMPILER':compiler[0]}
+    t=run([sys.executable,'-u','test.py','--jobs',str(args.jobs)],env=validated_env,timeout=900,live=True)
     log=t.stdout+t.stderr;(args.report.parent/'qualification-tests.log').write_text(log)
     if t.returncode!=0:print('Regression failure; see qualification-tests.log',flush=True)
     evidence['core']='passed' if t.returncode==0 else 'failed'
     evidence['documentation']='passed' if 'Documentation verified:' in log and t.returncode==0 else 'failed'
-    n=re.search(r'Ran (\d+) tests',log);evidence['test_count']=int(n.group(1)) if n else 0
-    skipped=re.search(r'skipped=(\d+)',log);evidence['skipped_tests']=int(skipped.group(1)) if skipped else 0
+    n=re.findall(r'^Ran (\d+) tests?',log,re.M);evidence['test_count']=int(n[-1]) if n else 0
+    skipped=re.findall(r'^(?:Aggregate: skipped=|(?:OK|FAILED) \([^\n)]*?skipped=)(\d+)',log,re.M);evidence['skipped_tests']=int(skipped[-1]) if skipped else 0
     if not args.skip_sanitizers:
-        print('Running sanitizer checks…',flush=True)
+        print('Running ASan/UBSan checks…',flush=True)
         with tempfile.TemporaryDirectory() as d:
-            exe=Path(d)/('sanitize.exe' if sys.platform=='win32' else 'sanitize')
-            build=run([*compiler_command(),'build','tests/sanitize.aev','-o',str(exe),'--sanitize','--kernels','examples/maps.aev'],timeout=120)
+            directory=Path(d)
+            exe=directory/('sanitize.exe' if sys.platform=='win32' else 'sanitize')
+            build=run([*compiler,'build','tests/sanitize.aev','-o',str(exe),'--sanitize','--kernels','examples/maps.aev'],timeout=120)
             sanlog=build.stdout+build.stderr
             if build.returncode==0:
-                env={**os.environ,'ASAN_OPTIONS':f'detect_leaks={1 if args.leak_check else 0}:abort_on_error=1','UBSAN_OPTIONS':'halt_on_error=1'}
+                env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0:abort_on_error=1','UBSAN_OPTIONS':'halt_on_error=1'}
                 test=run([str(exe)],env=env,timeout=60);sanlog+=test.stdout+test.stderr
                 passed=test.returncode==0 and test.stdout=='0\n0\n' and not test.stderr
             else:passed=False
             evidence['sanitizers']['address_undefined']='passed' if passed else 'failed'
-            if args.leak_check:evidence['sanitizers']['leak']='passed' if passed else 'failed'
-            else:evidence['sanitizers']['leak']='skipped' if sys.platform.startswith('linux') else 'unsupported_by_default_toolchain'
+            if args.leak_check is False:
+                evidence['sanitizers']['leak']='skipped'
+            elif not passed:
+                evidence['sanitizers']['leak']='not_run'
+            else:
+                print('Checking LeakSanitizer capability and runtime…',flush=True)
+                probe_status,probe_log=leak_probe(directory)
+                sanlog+=probe_log
+                evidence['sanitizers']['leak']=probe_status
+                if probe_status=='available':
+                    leak_env={**env,'ASAN_OPTIONS':'detect_leaks=1:abort_on_error=1',
+                              'LSAN_OPTIONS':'exitcode=23'}
+                    test=run([str(exe)],env=leak_env,timeout=60)
+                    sanlog+=test.stdout+test.stderr
+                    evidence['sanitizers']['leak']='passed' if test.returncode==0 and test.stdout=='0\n0\n' and not test.stderr else 'failed'
+                print('  LeakSanitizer: '+evidence['sanitizers']['leak'],flush=True)
             (args.report.parent/'qualification-sanitizers.log').write_text(sanlog)
     if args.skip_sanitizers:
         evidence['sanitizers']={'address_undefined':'skipped','leak':'skipped'}
     if args.benchmark or args.portable_benchmark:
         print('Running six C-comparison benchmark workloads…',flush=True)
-        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds','11','--backend',args.benchmark_backend,'--json',str(args.report.parent/'qualification-benchmarks.json')]+(['--portable'] if args.portable_benchmark else []),timeout=900,live=True)
+        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds','11','--backend',args.benchmark_backend,'--json',str(args.report.parent/'qualification-benchmarks.json')]+(['--portable'] if args.portable_benchmark else []),env=validated_env,timeout=900,live=True)
         (args.report.parent/'qualification-benchmarks.log').write_text(m.stdout+m.stderr)
         evidence['benchmarks']='passed' if m.returncode==0 else 'failed';evidence['benchmark_backend']=args.benchmark_backend
         if m.returncode==0:
             report=json.loads((args.report.parent/'qualification-benchmarks.json').read_text())
+            evidence['performance']={}
             for workload,result in report['results'].items():
-                print(f'  {workload}: {result["median_ms"]} (median ms)',flush=True)
+                times=result['median_ms']
+                a=min((v,k) for k,v in times.items() if k.startswith('Aevrix'))
+                c=min((v,k) for k,v in times.items() if k.startswith('C '))
+                ratio=c[0]/a[0] if a[0]>0 else None
+                evidence['performance'][workload]={'aevrix_ms':a[0],'aevrix_variant':a[1],'c_ms':c[0],'c_variant':c[1],'speedup':ratio}
+                print(f'  {workload}: Aevrix {a[0]:.6f} ms vs C {c[0]:.6f} ms'+(f' ({ratio:.3f}x)' if ratio is not None else ''),flush=True)
     else:evidence['benchmarks']='skipped'
     # Global readiness is kept in a machine-readable receipt, separate from
     # local results. An exact-source bundled receipt can be combined with target
