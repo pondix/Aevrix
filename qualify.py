@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Aevrix release qualification. Never equate local success with production GA."""
-import argparse,datetime,json,os,platform,re,subprocess,sys,tempfile
+import argparse,datetime,json,os,platform,re,subprocess,sys,tempfile,time,threading
 from pathlib import Path
 from integration.run import digest
 from release.gate import evaluate, read_receipts, MIN_TESTS
@@ -9,8 +9,33 @@ from compiler_cmd import compiler_command
 def platform_id():
     machine=platform.machine().lower();machine={'amd64':'x86_64','aarch64':'arm64'}.get(machine,machine)
     return sys.platform+'-'+machine
-def run(args,env=None,timeout=300):
-    return subprocess.run(args,cwd=ROOT,env=env,capture_output=True,text=True,timeout=timeout)
+def run(args,env=None,timeout=300,live=False):
+    started=time.monotonic()
+    if not live:
+        return subprocess.run(args,cwd=ROOT,env=env,capture_output=True,text=True,timeout=timeout)
+    lines=[]
+    with subprocess.Popen(args,cwd=ROOT,env={**(os.environ if env is None else env),'PYTHONUNBUFFERED':'1'},
+                          stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace') as proc:
+        def drain():
+            for line in proc.stdout:
+                lines.append(line)
+                print(line,end='',flush=True)
+        reader=threading.Thread(target=drain,daemon=True)
+        reader.start()
+        try:
+            while proc.poll() is None:
+                elapsed=time.monotonic()-started
+                if elapsed>=timeout:
+                    raise subprocess.TimeoutExpired(args,timeout)
+                try:proc.wait(timeout=min(15,timeout-elapsed))
+                except subprocess.TimeoutExpired:
+                    print(f'  Still running ({time.monotonic()-started:.0f}s elapsed)',flush=True)
+        finally:
+            if proc.poll() is None:proc.kill()
+            proc.wait()
+            reader.join()
+        print(f'  Finished in {time.monotonic()-started:.1f}s (exit {proc.returncode})',flush=True)
+        return subprocess.CompletedProcess(args,proc.returncode,''.join(lines),'')
 def write(path,data):path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(data,indent=2)+'\n')
 def local_failed(evidence):
     return (evidence['core']!='passed' or evidence['documentation']!='passed'
@@ -18,7 +43,7 @@ def local_failed(evidence):
             or evidence['sanitizers']['address_undefined']=='failed'
             or evidence['sanitizers']['leak']=='failed' or evidence['benchmarks']=='failed')
 def local_summary(evidence):
-    status='FAILED' if local_failed(evidence) else 'PASSED'
+    status='FAILED' if local_failed(evidence) else ('PARTIAL' if evidence['benchmarks']!='passed' or evidence['sanitizers']['address_undefined']!='passed' or evidence['sanitizers']['leak']=='skipped' else 'PASSED')
     return ('Local qualification: '+status+' ('+evidence['platform']+')\n'
             +f"  Regression tests: {evidence['test_count']} run, {evidence['skipped_tests']} skipped — {evidence['core']}\n"
             +f"  Documentation: {evidence['documentation']}\n"
@@ -27,13 +52,15 @@ def local_summary(evidence):
             +f"  C comparison benchmarks: {evidence['benchmarks']}")
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--report',type=Path,default=ROOT/'build/qualification.json')
-    p.add_argument('--benchmark-backend',choices=['c','llvm'],default='llvm',help='backend used in the six C comparison workloads');p.add_argument('--benchmark',action='store_true');p.add_argument('--portable-benchmark',action='store_true',help='benchmark with portable flags');p.add_argument('--rows',type=int,default=2_000_000)
-    p.add_argument('--skip-sanitizers',action='store_true');p.add_argument('--leak-check',action='store_true',help='enable LeakSanitizer when supported')
+    p.add_argument('--benchmark-backend',choices=['c','llvm'],default='llvm',help='backend used in the six C comparison workloads');p.add_argument('--benchmark',action='store_true',default=True,help='run C comparisons (default)');p.add_argument('--skip-benchmark',dest='benchmark',action='store_false',help='omit benchmarks for a partial local check');p.add_argument('--portable-benchmark',action='store_true',help='benchmark with portable flags');p.add_argument('--rows',type=int,default=2_000_000)
+    p.add_argument('--skip-sanitizers',action='store_true');p.add_argument('--leak-check',action='store_true',default=None,help='require LeakSanitizer');p.add_argument('--skip-leak-check',dest='leak_check',action='store_false',help='explicitly omit leak detection')
     p.add_argument('--production',action='store_true',help='also assess readiness for official release packaging (all native targets, live integrations and review)')
     p.add_argument('--verbose',action='store_true',help='print full test logs')
     p.add_argument('--evidence-dir',type=Path,help='directory of receipts from actual target runs')
     p.add_argument('--review',type=Path,help='human release/security review receipt for this source digest')
     args=p.parse_args()
+    if args.leak_check is None:args.leak_check=sys.platform.startswith('linux')
+    if args.rows<=0:p.error('--rows must be positive')
     args.report=args.report.resolve();args.report.parent.mkdir(parents=True,exist_ok=True)
     identity=digest()
     evidence={'version':'1.0.0','source_sha256':identity,'platform':platform_id(),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'core':'not_run','documentation':'not_run','sanitizers':{'address_undefined':'not_run','leak':'not_run'},'benchmarks':'not_run'}
@@ -48,9 +75,9 @@ def main():
     evidence['compiler_sha256']=hashlib.sha256(Path(compiler_command()[0]).read_bytes()).hexdigest()
     if host!=expected:
         raise SystemExit(f'Native compiler target mismatch: {host}, expected {expected}')
-    t=run([sys.executable,'test.py'],timeout=900)
+    t=run([sys.executable,'-u','test.py'],timeout=900,live=True)
     log=t.stdout+t.stderr;(args.report.parent/'qualification-tests.log').write_text(log)
-    if args.verbose or t.returncode!=0:print(log,flush=True)
+    if t.returncode!=0:print('Regression failure; see qualification-tests.log',flush=True)
     evidence['core']='passed' if t.returncode==0 else 'failed'
     evidence['documentation']='passed' if 'Documentation verified:' in log and t.returncode==0 else 'failed'
     n=re.search(r'Ran (\d+) tests',log);evidence['test_count']=int(n.group(1)) if n else 0
@@ -68,12 +95,20 @@ def main():
             else:passed=False
             evidence['sanitizers']['address_undefined']='passed' if passed else 'failed'
             if args.leak_check:evidence['sanitizers']['leak']='passed' if passed else 'failed'
+            else:evidence['sanitizers']['leak']='skipped' if sys.platform.startswith('linux') else 'unsupported_by_default_toolchain'
             (args.report.parent/'qualification-sanitizers.log').write_text(sanlog)
+    if args.skip_sanitizers:
+        evidence['sanitizers']={'address_undefined':'skipped','leak':'skipped'}
     if args.benchmark or args.portable_benchmark:
         print('Running six C-comparison benchmark workloads…',flush=True)
-        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds','11','--backend',args.benchmark_backend,'--json',str(args.report.parent/'qualification-benchmarks.json')]+(['--portable'] if args.portable_benchmark else []),timeout=900)
+        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds','11','--backend',args.benchmark_backend,'--json',str(args.report.parent/'qualification-benchmarks.json')]+(['--portable'] if args.portable_benchmark else []),timeout=900,live=True)
         (args.report.parent/'qualification-benchmarks.log').write_text(m.stdout+m.stderr)
         evidence['benchmarks']='passed' if m.returncode==0 else 'failed';evidence['benchmark_backend']=args.benchmark_backend
+        if m.returncode==0:
+            report=json.loads((args.report.parent/'qualification-benchmarks.json').read_text())
+            for workload,result in report['results'].items():
+                print(f'  {workload}: {result["median_ms"]} (median ms)',flush=True)
+    else:evidence['benchmarks']='skipped'
     # Global readiness is kept in a machine-readable receipt, separate from
     # local results. An exact-source bundled receipt can be combined with target
     # and integration evidence; the official packager enforces same-run CI provenance.
@@ -92,7 +127,7 @@ def main():
     gate=evaluate(receipts,identity,review,package_pass=False)
     evidence['production_gate']=gate['production_gate']
     evidence['blockers']=gate['blockers']
-    evidence['local_status']='failed' if local_failed(evidence) else 'passed'
+    evidence['local_status']='failed' if local_failed(evidence) else ('partial' if 'PARTIAL' in local_summary(evidence).splitlines()[0] else 'passed')
     write(args.report,evidence)
     print('\n'+local_summary(evidence))
     print('Evidence:',args.report)
