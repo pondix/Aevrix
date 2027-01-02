@@ -7,7 +7,7 @@ sys.path.insert(0,str(ROOT))
 from integration.run import digest,CASES
 PLATFORMS={'linux-x86_64','linux-arm64','darwin-x86_64','darwin-arm64','win32-x86_64','win32-arm64'}
 VERSION='1.0.0'
-MIN_TESTS=212
+MIN_TESTS=220
 def host_name(platform):
     return platform.replace('darwin-','macos-').replace('win32-','windows-')
 def read_receipts(folder):

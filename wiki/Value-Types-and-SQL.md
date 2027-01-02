@@ -89,17 +89,29 @@ For MySQL or MariaDB, configure `AEVRIX_MYSQL_HOST`, `AEVRIX_MYSQL_PORT`, `AEVRI
 | API | Function |
 | --- | --- |
 | `sql_open(driver, connection) -> sql_session` | Reusable native connection |
-| `sql_exec0(db, sql)`, `sql_exec(db, sql, p1)`, `sql_exec2(db, sql, p1, p2)` | Affected-row count |
-| `sql_query0/ sql_query/ sql_query2` | Streaming `sql_rows` cursor with 0, 1 or 2 text parameters |
-| `sql_scalar0/ sql_scalar/ sql_scalar2` | First column of first row, text |
+| `sql_begin(db)`, `sql_commit(db)`, `sql_rollback(db)` | Explicit session transaction (void) |
+| `sql_exec0`, `sql_exec`, `sql_exec2`, `sql_exec3`, `sql_exec4` | Affected-row count; 0–4 text parameters following session and SQL |
+| `sql_query0`, `sql_query`, `sql_query2`, `sql_query3`, `sql_query4` | Streaming cursor; 0–4 text parameters |
+| `sql_scalar0`, `sql_scalar`, `sql_scalar2`, `sql_scalar3`, `sql_scalar4` | First column of first row, text; 0–4 text parameters |
 | `sql_step(rows) -> bool` | Advance one row |
 | `sql_columns(rows) -> u64` | Column count after stepping |
 | `sql_is_null(rows, column) -> bool` | NULL check |
 | `sql_text(rows, column) -> str` | Copy text result at zero-based index |
 
+Example using PostgreSQL:
+
+```aevrix
+let db = sql_open("postgres", env("AEVRIX_PG_DSN"))
+sql_begin(db)
+print(sql_scalar4(db, "SELECT $1::text || $2::text || $3::text || $4::text", "a", "b", "c", "d"))
+sql_commit(db)
+```
+
+Output: `abcd`. Use `sql_rollback(db)` instead of commit to discard the transaction. The helpers reject nested transactions, commit or rollback without a matching begin, and transaction changes while a cursor is active. Closing the final session reference disconnects; the server rolls back an unfinished transaction. Do not mix these helpers with raw transaction-control SQL or statements that implicitly commit (for example MySQL DDL): the helper tracks explicit API calls, not arbitrary server-side transaction state. SQL failures remain fatal runtime diagnostics.
+
 A cursor retains its connection. Its scope must end before issuing another command on that connection, as shown above. Early release drains/discards the unfinished result; this and the native client operations can block. Use a single owning application thread, native client connection deadlines and explicit transaction boundaries as appropriate. These APIs are persistent sessions, not an automatic connection pool. SQLite retains its separate typed prepared-statement API; other connectors retain their existing one-shot APIs. Set client library overrides to absolute paths if necessary. PostgreSQL uses `AEVRIX_POSTGRES_LIBRARY`; MySQL/MariaDB use `AEVRIX_MYSQL_LIBRARY`.
 
-The ABI tests exercise two-parameter binding, connection reuse, cursor lifetime, NULL handling, bounds and early-release draining using deterministic client fixtures. Run real server integration checks with your own connection settings; fixture results are not live service certification.
+The ABI tests exercise parameter binding up to four values, explicit transactions and rollback, connection reuse, cursor lifetime, NULL handling, bounds and early-release draining using deterministic client fixtures. Live connector CI additionally checks four-parameter read-only session queries inside commit and rollback boundaries. Run the integration checks with dedicated test service settings; fixture results alone are not live service certification.
 
 ## Native embedder allocator
 

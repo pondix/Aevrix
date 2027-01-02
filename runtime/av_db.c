@@ -342,7 +342,7 @@ static db_result mysql_run(const char *conn,const char *q,const char *p,bool sca
 }
 /* Native persistent SQL connections and forward-only, unbuffered row cursors. */
 struct av_sql_session {
-    void *lib;PGconn *pg;MYSQL *my;bool busy;
+    void *lib;PGconn *pg;MYSQL *my;bool busy,transaction;
     void (*pg_close)(PGconn*);
     PGresult *(*pg_exec)(PGconn*,const char*,int,const unsigned int*,const char*const*,const int*,const int*,int);
     int (*pg_send)(PGconn*,const char*,int,const unsigned int*,const char*const*,const int*,const int*,int);
@@ -397,6 +397,7 @@ av_sql_session av_sql_open(const char *driver,const char *conn){
 }
 static void sql_validate(av_sql_session s,const char *q,const char*const* p,int n){
     if(!s||s->busy)av_fail("SQL connection has an open cursor");
+    if(n<0||n>4)av_fail("SQL parameter count exceeds four");
     if(strlen(q)>16777216)av_fail("SQL exceeds 16 MiB");
     for(int i=0;i<n;++i)if(strlen(p[i])>16777216)av_fail("SQL parameter exceeds 16 MiB");
 }
@@ -408,7 +409,9 @@ static void my_prepare(av_sql_session s,const char *q,const char*const* p,int n)
     if(my_command(s,hex_set("SET @av_sql = CONVERT(X'",q))||my_command(s,"PREPARE av_stmt FROM @av_sql"))av_fail("MySQL/MariaDB prepare failed");
     for(int i=0;i<n;i++){char prefix[64];snprintf(prefix,sizeof prefix,"SET @av_param%d = CONVERT(X'",i);
         if(my_command(s,hex_set(prefix,p[i])))av_fail("MySQL/MariaDB parameter setup failed");}
-    const char *cmd=n==2?"EXECUTE av_stmt USING @av_param0, @av_param1":n==1?"EXECUTE av_stmt USING @av_param0":"EXECUTE av_stmt";
+    static const char *const commands[]={"EXECUTE av_stmt","EXECUTE av_stmt USING @av_param0","EXECUTE av_stmt USING @av_param0, @av_param1",
+        "EXECUTE av_stmt USING @av_param0, @av_param1, @av_param2","EXECUTE av_stmt USING @av_param0, @av_param1, @av_param2, @av_param3"};
+    const char *cmd=commands[n];
     if(my_command(s,cmd))av_fail("MySQL/MariaDB execution failed");av_scope_cleanup(mark,NULL);
 }
 static uint64_t sql_execute(av_sql_session s,const char *q,const char*const* p,int n){
@@ -423,6 +426,23 @@ static uint64_t sql_execute(av_sql_session s,const char *q,const char*const* p,i
     unsigned long long count=s->my_count(s->my);if(count==ULLONG_MAX)av_fail("MySQL/MariaDB affected-row count unavailable");
     if(my_command(s,"DEALLOCATE PREPARE av_stmt"))av_fail("MySQL/MariaDB deallocate failed");return (uint64_t)count;
 }
+/* Fixed commands, not caller SQL, are sent directly on the same connection.
+ * Client close rolls back uncommitted transactions; cursors retain sessions.
+ * The state tracks helper calls, not arbitrary SQL or server implicit commits. */
+static void sql_transaction(av_sql_session s,bool begin,bool rollback){
+    sql_validate(s,"",NULL,0);
+    if(begin?s->transaction:!s->transaction)av_fail(begin?"SQL transaction already active":"no active SQL transaction");
+    const char *q=begin?(s->pg?"BEGIN":"START TRANSACTION"):(rollback?"ROLLBACK":"COMMIT");
+    if(s->pg){
+        s->pending=s->pg_exec(s->pg,q,0,NULL,NULL,NULL,NULL,0);
+        if(!s->pending||s->pg_status(s->pending)!=1)av_fail("PostgreSQL transaction command failed");
+        s->pg_clear(s->pending);s->pending=NULL;
+    }else if(my_command(s,q)||s->my_fields(s->my))av_fail("MySQL/MariaDB transaction command failed");
+    s->transaction=begin;
+}
+void av_sql_begin(av_sql_session s){sql_transaction(s,true,false);}
+void av_sql_commit(av_sql_session s){sql_transaction(s,false,false);}
+void av_sql_rollback(av_sql_session s){sql_transaction(s,false,true);}
 static void sql_cursor_cleanup(void *raw){
     av_sql_rows r=raw;av_sql_session s=r->s;if(!s)return;
     if(r->pg){s->pg_clear(r->pg);r->pg=NULL;}
@@ -472,12 +492,18 @@ static const char *sql_scalar(av_sql_session s,const char *q,const char*const* p
 uint64_t av_sql_exec0(av_sql_session s,const char *q){return sql_execute(s,q,NULL,0);}
 uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_execute(s,q,v,1);}
 uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_execute(s,q,v,2);}
+uint64_t av_sql_exec3(av_sql_session s,const char *q,const char *a,const char *b,const char *c){const char *v[]={a,b,c};return sql_execute(s,q,v,3);}
+uint64_t av_sql_exec4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d){const char *v[]={a,b,c,d};return sql_execute(s,q,v,4);}
 av_sql_rows av_sql_query0(av_sql_session s,const char *q){return sql_query(s,q,NULL,0);}
 av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_query(s,q,v,1);}
 av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_query(s,q,v,2);}
+av_sql_rows av_sql_query3(av_sql_session s,const char *q,const char *a,const char *b,const char *c){const char *v[]={a,b,c};return sql_query(s,q,v,3);}
+av_sql_rows av_sql_query4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d){const char *v[]={a,b,c,d};return sql_query(s,q,v,4);}
 const char *av_sql_scalar0(av_sql_session s,const char *q){return sql_scalar(s,q,NULL,0);}
 const char *av_sql_scalar(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_scalar(s,q,v,1);}
 const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_scalar(s,q,v,2);}
+const char *av_sql_scalar3(av_sql_session s,const char *q,const char *a,const char *b,const char *c){const char *v[]={a,b,c};return sql_scalar(s,q,v,3);}
+const char *av_sql_scalar4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d){const char *v[]={a,b,c,d};return sql_scalar(s,q,v,4);}
 /* Optional ecosystem drivers use the explicit, locally installed bridge. */
 static void frame(FILE *f,const char *s) {
     size_t n=strlen(s);

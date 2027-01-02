@@ -4,7 +4,7 @@
 
 Build native applications, command-line tools, data-processing kernels and distributed computations with a compact, statically typed language. Aevrix combines a C11 backend and GCC/Clang with optional direct LLVM kernel generation, integrated AI development, database connectors and native HTTP APIs. Apache-2.0 licensed.
 
-[Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Value types and SQL](docs/VALUE-TYPES-AND-SQL.md) · [Build and test evidence](tests/qualification.json)
+[Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Value types and SQL](docs/VALUE-TYPES-AND-SQL.md) · [Build and test evidence](RELEASE-QUALIFICATION.md)
 
 ## Simple syntax, native speed
 
@@ -44,6 +44,17 @@ Aevrix provides generic value records, value classes with methods, compile-time 
 Use `aevc build examples/analytics.aev --backend llvm -o build/analytics.so --release` for native LLVM compute kernels, or `aevc emit-ir examples/analytics.aev -o build/analytics.ll` to inspect the IR. The general-purpose language retains its C11 backend. See the [LLVM backend guide](docs/LLVM-BACKEND.md) for requirements, flags, examples and matched-backend benchmarks.
 
 The direct backend includes adaptive streaming for large x86-64 array maps, cache-line-aware worker partitioning, ordered SIMD floating-point accumulation, target-selected integer vectorization, reusable Linux workers and additive unsigned reduction fusion. Read the backend guide for controls and measured comparisons.
+
+## Faster development builds
+
+```sh
+aevc run examples/stdlib.aev --opt-level 0 --build-jobs 4 --profile-build
+aevc build examples/hello.aev -o hello --release --build-jobs 4
+```
+
+Choose the C or LLVM optimization level (0–3; default 3), compile independent C translation units in parallel (1–16 jobs; default 1), and get frontend/backend wall-clock timings on stderr. Build jobs are independent of runtime kernel workers. See the [compiler reference](docs/LANGUAGE-REFERENCE.md).
+
+The numeric runtime includes typed in-place floating-point sorting and binary-search insertion bounds for sorted unsigned arrays. Persistent PostgreSQL, MySQL and MariaDB sessions include explicit transactions and up to four bound text parameters; see [native SQL](docs/VALUE-TYPES-AND-SQL.md#persistent-native-sql).
 
 ## Distributed native workers
 

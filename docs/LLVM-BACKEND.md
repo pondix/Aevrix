@@ -34,6 +34,9 @@ The frontend resolves types and builds an expression DAG. The direct backend low
 | `--llvm-vector-width auto\|1\|2\|4\|8` | Choose automatic policy or explicit lane width; 1 permits LLVM to choose its own vectorization. |
 | `--llvm-cc COMMAND` | Select an explicit Clang IR driver instead of the Linux shared-library path. |
 | `--native` | Tune to the compilation host; omit for portable output. |
+| `--opt-level 0..3` | Select LLVM optimization pipeline and code generation level, and the C wrapper optimization (default 3). |
+| `--build-jobs 1..16` | Parallel independent C units in hybrid builds, independent of kernel workers. Default 1. |
+| `--profile-build` | Print frontend/backend/total build timings on stderr. |
 | `--threads 4` | Use existing checked, synchronous work partitioning where permitted. |
 | `--fast-math` | Opt into relaxed floating-point ordering and finite-input assumptions; never enabled implicitly. |
 

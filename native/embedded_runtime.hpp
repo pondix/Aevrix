@@ -90,15 +90,24 @@ static inline void av_release_sql_session(av_sql_session s){av_drop(av_owner(s))
 static inline av_sql_rows av_retain_sql_rows(av_sql_rows r){av_hold(av_owner(r));return r;}
 static inline void av_release_sql_rows(av_sql_rows r){av_drop(av_owner(r));}
 av_sql_session av_sql_open(const char *driver,const char *conn);
+void av_sql_begin(av_sql_session s);
+void av_sql_commit(av_sql_session s);
+void av_sql_rollback(av_sql_session s);
 uint64_t av_sql_exec0(av_sql_session s,const char *q);
 uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a);
 uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b);
+uint64_t av_sql_exec3(av_sql_session s,const char *q,const char *a,const char *b,const char *c);
+uint64_t av_sql_exec4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d);
 av_sql_rows av_sql_query0(av_sql_session s,const char *q);
 av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a);
 av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b);
+av_sql_rows av_sql_query3(av_sql_session s,const char *q,const char *a,const char *b,const char *c);
+av_sql_rows av_sql_query4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d);
 const char *av_sql_scalar0(av_sql_session s,const char *q);
 const char *av_sql_scalar(av_sql_session s,const char *q,const char *a);
 const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b);
+const char *av_sql_scalar3(av_sql_session s,const char *q,const char *a,const char *b,const char *c);
+const char *av_sql_scalar4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d);
 bool av_sql_step(av_sql_rows r);
 uint64_t av_sql_columns(av_sql_rows r);
 bool av_sql_is_null(av_sql_rows r,uint64_t i);
@@ -272,6 +281,8 @@ av_f64s av_clone_f64(av_f64s);
 void av_sort_f64(av_f64s);
 double av_sum_f64(av_f64s);
 uint64_t av_search_u64(av_u64s, uint64_t);
+uint64_t av_lower_bound_u64(av_u64s, uint64_t);
+uint64_t av_upper_bound_u64(av_u64s, uint64_t);
 double av_dot_f64(av_f64s, av_f64s);
 bool av_file_exists(const char *);
 bool av_dir_exists(const char *);
@@ -842,7 +853,7 @@ static db_result mysql_run(const char *conn,const char *q,const char *p,bool sca
 }
 /* Native persistent SQL connections and forward-only, unbuffered row cursors. */
 struct av_sql_session {
-    void *lib;PGconn *pg;MYSQL *my;bool busy;
+    void *lib;PGconn *pg;MYSQL *my;bool busy,transaction;
     void (*pg_close)(PGconn*);
     PGresult *(*pg_exec)(PGconn*,const char*,int,const unsigned int*,const char*const*,const int*,const int*,int);
     int (*pg_send)(PGconn*,const char*,int,const unsigned int*,const char*const*,const int*,const int*,int);
@@ -897,6 +908,7 @@ av_sql_session av_sql_open(const char *driver,const char *conn){
 }
 static void sql_validate(av_sql_session s,const char *q,const char*const* p,int n){
     if(!s||s->busy)av_fail("SQL connection has an open cursor");
+    if(n<0||n>4)av_fail("SQL parameter count exceeds four");
     if(strlen(q)>16777216)av_fail("SQL exceeds 16 MiB");
     for(int i=0;i<n;++i)if(strlen(p[i])>16777216)av_fail("SQL parameter exceeds 16 MiB");
 }
@@ -908,7 +920,9 @@ static void my_prepare(av_sql_session s,const char *q,const char*const* p,int n)
     if(my_command(s,hex_set("SET @av_sql = CONVERT(X'",q))||my_command(s,"PREPARE av_stmt FROM @av_sql"))av_fail("MySQL/MariaDB prepare failed");
     for(int i=0;i<n;i++){char prefix[64];snprintf(prefix,sizeof prefix,"SET @av_param%d = CONVERT(X'",i);
         if(my_command(s,hex_set(prefix,p[i])))av_fail("MySQL/MariaDB parameter setup failed");}
-    const char *cmd=n==2?"EXECUTE av_stmt USING @av_param0, @av_param1":n==1?"EXECUTE av_stmt USING @av_param0":"EXECUTE av_stmt";
+    static const char *const commands[]={"EXECUTE av_stmt","EXECUTE av_stmt USING @av_param0","EXECUTE av_stmt USING @av_param0, @av_param1",
+        "EXECUTE av_stmt USING @av_param0, @av_param1, @av_param2","EXECUTE av_stmt USING @av_param0, @av_param1, @av_param2, @av_param3"};
+    const char *cmd=commands[n];
     if(my_command(s,cmd))av_fail("MySQL/MariaDB execution failed");av_scope_cleanup(mark,NULL);
 }
 static uint64_t sql_execute(av_sql_session s,const char *q,const char*const* p,int n){
@@ -923,6 +937,23 @@ static uint64_t sql_execute(av_sql_session s,const char *q,const char*const* p,i
     unsigned long long count=s->my_count(s->my);if(count==ULLONG_MAX)av_fail("MySQL/MariaDB affected-row count unavailable");
     if(my_command(s,"DEALLOCATE PREPARE av_stmt"))av_fail("MySQL/MariaDB deallocate failed");return (uint64_t)count;
 }
+/* Fixed commands, not caller SQL, are sent directly on the same connection.
+ * Client close rolls back uncommitted transactions; cursors retain sessions.
+ * The state tracks helper calls, not arbitrary SQL or server implicit commits. */
+static void sql_transaction(av_sql_session s,bool begin,bool rollback){
+    sql_validate(s,"",NULL,0);
+    if(begin?s->transaction:!s->transaction)av_fail(begin?"SQL transaction already active":"no active SQL transaction");
+    const char *q=begin?(s->pg?"BEGIN":"START TRANSACTION"):(rollback?"ROLLBACK":"COMMIT");
+    if(s->pg){
+        s->pending=s->pg_exec(s->pg,q,0,NULL,NULL,NULL,NULL,0);
+        if(!s->pending||s->pg_status(s->pending)!=1)av_fail("PostgreSQL transaction command failed");
+        s->pg_clear(s->pending);s->pending=NULL;
+    }else if(my_command(s,q)||s->my_fields(s->my))av_fail("MySQL/MariaDB transaction command failed");
+    s->transaction=begin;
+}
+void av_sql_begin(av_sql_session s){sql_transaction(s,true,false);}
+void av_sql_commit(av_sql_session s){sql_transaction(s,false,false);}
+void av_sql_rollback(av_sql_session s){sql_transaction(s,false,true);}
 static void sql_cursor_cleanup(void *raw){
     av_sql_rows r=raw;av_sql_session s=r->s;if(!s)return;
     if(r->pg){s->pg_clear(r->pg);r->pg=NULL;}
@@ -972,12 +1003,18 @@ static const char *sql_scalar(av_sql_session s,const char *q,const char*const* p
 uint64_t av_sql_exec0(av_sql_session s,const char *q){return sql_execute(s,q,NULL,0);}
 uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_execute(s,q,v,1);}
 uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_execute(s,q,v,2);}
+uint64_t av_sql_exec3(av_sql_session s,const char *q,const char *a,const char *b,const char *c){const char *v[]={a,b,c};return sql_execute(s,q,v,3);}
+uint64_t av_sql_exec4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d){const char *v[]={a,b,c,d};return sql_execute(s,q,v,4);}
 av_sql_rows av_sql_query0(av_sql_session s,const char *q){return sql_query(s,q,NULL,0);}
 av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_query(s,q,v,1);}
 av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_query(s,q,v,2);}
+av_sql_rows av_sql_query3(av_sql_session s,const char *q,const char *a,const char *b,const char *c){const char *v[]={a,b,c};return sql_query(s,q,v,3);}
+av_sql_rows av_sql_query4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d){const char *v[]={a,b,c,d};return sql_query(s,q,v,4);}
 const char *av_sql_scalar0(av_sql_session s,const char *q){return sql_scalar(s,q,NULL,0);}
 const char *av_sql_scalar(av_sql_session s,const char *q,const char *a){const char *v[]={a};return sql_scalar(s,q,v,1);}
 const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b){const char *v[]={a,b};return sql_scalar(s,q,v,2);}
+const char *av_sql_scalar3(av_sql_session s,const char *q,const char *a,const char *b,const char *c){const char *v[]={a,b,c};return sql_scalar(s,q,v,3);}
+const char *av_sql_scalar4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d){const char *v[]={a,b,c,d};return sql_scalar(s,q,v,4);}
 /* Optional ecosystem drivers use the explicit, locally installed bridge. */
 static void frame(FILE *f,const char *s) {
     size_t n=strlen(s);
@@ -1183,48 +1220,57 @@ void av_fill_u64(av_u64s a,uint64_t x){for(size_t i=0;i<a.len;i++)a.data[i]=x;}v
 av_u64s av_slice_u64(av_u64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_u64s r=av_array_u64(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
 av_f64s av_slice_f64(av_f64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_f64s r=av_array_f64(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
 av_u64s av_clone_u64(av_u64s a){return av_slice_u64(a,0,a.len);}av_f64s av_clone_f64(av_f64s a){return av_slice_f64(a,0,a.len);}
-static inline void av_swap_u64(uint64_t *a,uint64_t *b){uint64_t t=*a;*a=*b;*b=t;}
-static void av_sift_u64(uint64_t *a,size_t root,size_t n){
-    uint64_t value=a[root];
-    while(root<n/2){size_t child=root*2+1;
-        if(child+1<n&&a[child]<a[child+1])++child;
-        if(value>=a[child])break;
-        a[root]=a[child];root=child;
-    }a[root]=value;
-}
-static void av_heap_u64(uint64_t *a,size_t n){
-    for(size_t i=n/2;i>0;--i)av_sift_u64(a,i-1,n);
-    for(size_t i=n;i>1;--i){av_swap_u64(a,a+i-1);av_sift_u64(a,0,i-1);}
-}
-static void av_intro_u64(uint64_t *a,size_t n,unsigned depth){
-    while(n>24){
-        if(!depth){av_heap_u64(a,n);return;}--depth;
-        uint64_t x=a[0],y=a[n/2],z=a[n-1];
-        uint64_t pivot=x<y?(y<z?y:(x<z?z:x)):(x<z?x:(y<z?z:y));
-        /* Hoare partition; the median is a sentinel value inside this span. */
-        size_t i=0,j=n-1;
-        for(;;){
-            while(a[i]<pivot)++i;
-            while(a[j]>pivot)--j;
-            if(i>=j)break;
-            av_swap_u64(a+i,a+j);++i;--j;
-        }
-        size_t left=j+1;
-        if(left==n){av_heap_u64(a,n);return;}
-        /* Recurse on the smaller side; tail-iterate the other. */
-        if(left<n-left){av_intro_u64(a,left,depth);a+=left;n-=left;}
-        else{av_intro_u64(a+left,n-left,depth);n=left;}
-    }
-    for(size_t i=1;i<n;++i){uint64_t v=a[i];size_t j=i;
-        while(j&&a[j-1]>v){a[j]=a[j-1];--j;}a[j]=v;
-    }
-}
-static int cmp_f(const void *p,const void *q){double a=*(const double*)p,b=*(const double*)q;return (a>b)-(a<b);}
-void av_sort_u64(av_u64s a){unsigned depth=0;for(size_t n=a.len;n>1;n>>=1)depth+=2;av_intro_u64(a.data,a.len,depth);}
-void av_sort_f64(av_f64s a){for(size_t i=0;i<a.len;i++)if(!av_finite(a.data[i]))av_fail("sort requires finite values");qsort(a.data,a.len,sizeof *a.data,cmp_f);}
+/* Type-specialized introsort: bounded recursion, heapsort fallback, and
+ * small-span insertion sort. Unlike qsort, comparisons inline. */
+#define AV_DEFINE_SORT(TYPE,SUFFIX) \
+static inline void av_swap_##SUFFIX(TYPE *a,TYPE *b){TYPE t=*a;*a=*b;*b=t;} \
+static void av_sift_##SUFFIX(TYPE *a,size_t root,size_t n){ \
+    TYPE value=a[root]; \
+    while(root<n/2){size_t child=root*2+1; \
+        if(child+1<n&&a[child]<a[child+1])++child; \
+        if(value>=a[child])break; \
+        a[root]=a[child];root=child; \
+    }a[root]=value; \
+} \
+static void av_heap_##SUFFIX(TYPE *a,size_t n){ \
+    for(size_t i=n/2;i>0;--i)av_sift_##SUFFIX(a,i-1,n); \
+    for(size_t i=n;i>1;--i){av_swap_##SUFFIX(a,a+i-1);av_sift_##SUFFIX(a,0,i-1);} \
+} \
+static void av_intro_##SUFFIX(TYPE *a,size_t n,unsigned depth){ \
+    while(n>24){ \
+        if(!depth){av_heap_##SUFFIX(a,n);return;}--depth; \
+        TYPE x=a[0],y=a[n/2],z=a[n-1]; \
+        TYPE pivot=x<y?(y<z?y:(x<z?z:x)):(x<z?x:(y<z?z:y)); \
+        /* Hoare partition; the median is a sentinel value inside this span. */ \
+        size_t i=0,j=n-1; \
+        for(;;){ \
+            while(a[i]<pivot)++i; \
+            while(a[j]>pivot)--j; \
+            if(i>=j)break; \
+            av_swap_##SUFFIX(a+i,a+j);++i;--j; \
+        } \
+        size_t left=j+1; \
+        if(left==n){av_heap_##SUFFIX(a,n);return;} \
+        /* Recurse on the smaller side; tail-iterate the other. */ \
+        if(left<n-left){av_intro_##SUFFIX(a,left,depth);a+=left;n-=left;} \
+        else{av_intro_##SUFFIX(a+left,n-left,depth);n=left;} \
+    } \
+    for(size_t i=1;i<n;++i){TYPE v=a[i];size_t j=i; \
+        while(j&&a[j-1]>v){a[j]=a[j-1];--j;}a[j]=v; \
+    } \
+} \
+    /* end */
+AV_DEFINE_SORT(uint64_t,u64)
+AV_DEFINE_SORT(double,f64)
+#undef AV_DEFINE_SORT
+static unsigned av_sort_depth(size_t n){unsigned depth=0;for(;n>1;n>>=1)depth+=2;return depth;}
+void av_sort_u64(av_u64s a){av_intro_u64(a.data,a.len,av_sort_depth(a.len));}
+void av_sort_f64(av_f64s a){for(size_t i=0;i<a.len;i++)if(!av_finite(a.data[i]))av_fail("sort requires finite values");av_intro_f64(a.data,a.len,av_sort_depth(a.len));}
 uint64_t av_sum_u64(av_u64s a){uint64_t n=0;for(size_t i=0;i<a.len;i++)n+=a.data[i];return n;}
 double av_sum_f64(av_f64s a){double n=0;for(size_t i=0;i<a.len;i++)n+=a.data[i];return n;}
-uint64_t av_search_u64(av_u64s a,uint64_t x){size_t lo=0,hi=a.len;while(lo<hi){size_t m=lo+(hi-lo)/2;if(a.data[m]<x)lo=m+1;else hi=m;}return lo<a.len&&a.data[lo]==x?lo:UINT64_MAX;}
+uint64_t av_lower_bound_u64(av_u64s a,uint64_t x){size_t lo=0,hi=a.len;while(lo<hi){size_t m=lo+(hi-lo)/2;if(a.data[m]<x)lo=m+1;else hi=m;}return lo;}
+uint64_t av_upper_bound_u64(av_u64s a,uint64_t x){size_t lo=0,hi=a.len;while(lo<hi){size_t m=lo+(hi-lo)/2;if(a.data[m]<=x)lo=m+1;else hi=m;}return lo;}
+uint64_t av_search_u64(av_u64s a,uint64_t x){uint64_t i=av_lower_bound_u64(a,x);return i<a.len&&a.data[i]==x?i:UINT64_MAX;}
 double av_dot_f64(av_f64s a,av_f64s b){if(a.len!=b.len)av_fail("array length mismatch");double sum=0;for(size_t i=0;i<a.len;i++)sum+=a.data[i]*b.data[i];return sum;}
 static int path_stat(const char *p,AV_STAT *st){if(!AV_STAT_FN(p,st))return 1;if(errno==ENOENT||errno==ENOTDIR)return 0;av_fail("filesystem stat failed");}
 bool av_file_exists(const char *p){AV_STAT st;return path_stat(p,&st)&&AV_REG(st.st_mode);}

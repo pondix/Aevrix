@@ -2,7 +2,7 @@
 
 [Back to examples](../EXAMPLES.md)
 
-Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows support remains pending native qualification. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
+Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows x86-64 and ARM64 are native CI targets; see the qualification report for commit-specific results. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
 
 For SQL Server, generic ODBC, Oracle, ClickHouse, MongoDB and Redis, first install the optional dependencies:
 ```sh
@@ -14,7 +14,7 @@ PowerShell:
 python -m pip install -r requirements-connectors.txt
 $env:AEVRIX_DB_BRIDGE = (Resolve-Path runtime/db_bridge.py).Path
 ```
-Configure only your intended connector's environment variables via a secret manager or shell. Only SQLite has been live-tested in the supplied environment; remote database examples are compilation-checked, not live-certified.
+Configure only your intended connector's environment variables via a secret manager or shell. The release workflow tests dedicated live PostgreSQL, MySQL, MariaDB, SQL Server, ODBC, Oracle, ClickHouse, MongoDB and Redis services. Tutorial source checks and live integration checks are separate; use the qualification report for commit-specific evidence.
 
 ### SQLite persistent file
 

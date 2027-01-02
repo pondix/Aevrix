@@ -28,6 +28,9 @@ The `aevc` command is the single entry point. The Windows wrapper `aevc.cmd` tak
 | `--release`          | Host CPU optimization and up to four workers unless overridden. Does not relax math or bounds checks.                                                                                             |
 | `--native`           | Tune for build-host CPU; resulting program may require the same instruction set.                                                                                                                  |
 | `--fast-math`        | Opt in to potentially non-IEEE-preserving floating-point compiler transformations, including multicore f64 reductions if threads are enabled.                                                     |
+| `--opt-level 0..3` | Select C/LLVM optimization; default 3. Level 0 is useful for quick development builds. Explicit levels cannot be combined with sanitizer builds (which use level 1). |
+| `--build-jobs 1..16` | Parallel compilation of independent C translation units in general programs, including hybrid builds. Default 1; kernel-only single-unit builds are unchanged. Independent of `--threads`. |
+| `--profile-build` | Print frontend, backend and total compilation wall-clock milliseconds to stderr; program stdout is unchanged. |
 | `--lto`              | Enable link-time optimization, if supported by compiler and linker.                                                                                                                               |
 | `--sanitize`         | Address/undefined-behavior diagnostic build, where supported. Not for benchmark results.                                                                                                          |
 | `--ubsan`            | Undefined-behavior checks without AddressSanitizer.                                                                                                                                               |
@@ -344,7 +347,7 @@ Integer conversions reject overflow. Float-to-integer truncates toward zero afte
 
 ### Arrays and numerical algorithms
 
-Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
+Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Sorting uses typed introsort with bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
 
 <div class="table-scroll">
 
@@ -360,7 +363,9 @@ Fill and sort mutate the referenced array; clone and slice allocate independent 
 | `clone_f64(f64s) -> f64s`           | Independent array copy            |
 | `sort_f64(f64s) -> void`            | Sort ascending in place           |
 | `sum_f64(f64s) -> f64`              | Sum elements                      |
-| `search_u64(u64s, u64) -> u64`      | Binary search in sorted array     |
+| `search_u64(u64s, u64) -> u64`      | First match, or UINT64_MAX         |
+| `lower_bound_u64(u64s, u64) -> u64` | First index with value >= key    |
+| `upper_bound_u64(u64s, u64) -> u64` | First index with value > key      |
 | `dot_f64(f64s, f64s) -> f64`        | Dot product of equal-sized arrays |
 
 </div>

@@ -1,5 +1,12 @@
 # Aevrix change log
 
+## Build, numeric runtime and SQL improvements
+
+- Select native C/LLVM optimization levels, opt into parallel translation-unit builds, and profile compilation stages without altering application stdout.
+- Sort finite floating-point arrays with typed introsort; expose lower and upper insertion bounds for ascending unsigned arrays.
+- Extend persistent PostgreSQL, MySQL and MariaDB statements to four text parameters and add explicit begin, commit and rollback helpers with cursor/state checks.
+- Add build, numeric and transaction regressions, live-session integration queries, source-manifest verification in CI, and refreshed compiler/SQL/tutorial documentation.
+
 ## Windows qualification fixes
 
 - Close and check distributed worker response streams before deleting or reusing their files. This fixes Windows sharing violations during multi-batch map, sum and count operations without changing the wire protocol.

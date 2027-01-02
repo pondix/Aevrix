@@ -88,15 +88,24 @@ static inline void av_release_sql_session(av_sql_session s){av_drop(av_owner(s))
 static inline av_sql_rows av_retain_sql_rows(av_sql_rows r){av_hold(av_owner(r));return r;}
 static inline void av_release_sql_rows(av_sql_rows r){av_drop(av_owner(r));}
 av_sql_session av_sql_open(const char *driver,const char *conn);
+void av_sql_begin(av_sql_session s);
+void av_sql_commit(av_sql_session s);
+void av_sql_rollback(av_sql_session s);
 uint64_t av_sql_exec0(av_sql_session s,const char *q);
 uint64_t av_sql_exec(av_sql_session s,const char *q,const char *a);
 uint64_t av_sql_exec2(av_sql_session s,const char *q,const char *a,const char *b);
+uint64_t av_sql_exec3(av_sql_session s,const char *q,const char *a,const char *b,const char *c);
+uint64_t av_sql_exec4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d);
 av_sql_rows av_sql_query0(av_sql_session s,const char *q);
 av_sql_rows av_sql_query(av_sql_session s,const char *q,const char *a);
 av_sql_rows av_sql_query2(av_sql_session s,const char *q,const char *a,const char *b);
+av_sql_rows av_sql_query3(av_sql_session s,const char *q,const char *a,const char *b,const char *c);
+av_sql_rows av_sql_query4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d);
 const char *av_sql_scalar0(av_sql_session s,const char *q);
 const char *av_sql_scalar(av_sql_session s,const char *q,const char *a);
 const char *av_sql_scalar2(av_sql_session s,const char *q,const char *a,const char *b);
+const char *av_sql_scalar3(av_sql_session s,const char *q,const char *a,const char *b,const char *c);
+const char *av_sql_scalar4(av_sql_session s,const char *q,const char *a,const char *b,const char *c,const char *d);
 bool av_sql_step(av_sql_rows r);
 uint64_t av_sql_columns(av_sql_rows r);
 bool av_sql_is_null(av_sql_rows r,uint64_t i);
@@ -270,6 +279,8 @@ av_f64s av_clone_f64(av_f64s);
 void av_sort_f64(av_f64s);
 double av_sum_f64(av_f64s);
 uint64_t av_search_u64(av_u64s, uint64_t);
+uint64_t av_lower_bound_u64(av_u64s, uint64_t);
+uint64_t av_upper_bound_u64(av_u64s, uint64_t);
 double av_dot_f64(av_f64s, av_f64s);
 bool av_file_exists(const char *);
 bool av_dir_exists(const char *);

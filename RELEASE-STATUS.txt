@@ -1,2 +1,2 @@
-1.0.0 GA candidate
-NOT GA. Await real target evidence and human approval.
+1.0.0 source release candidate
+Native qualification is commit-specific. Formal release promotion awaits review and packaging gate.

@@ -14,7 +14,7 @@ struct LLVMNative {
     ~LLVMNative(){if(lib)dlclose(lib);}
     LLVMNative(const LLVMNative&)=delete;LLVMNative& operator=(const LLVMNative&)=delete;
     template<class F> F get(const char* name){auto p=dlsym(lib,name);require(p,S("installed LLVM library is missing ")+name);return reinterpret_cast<F>(p);}
-    void emit(const S& ir,const fs::path& output,bool native,const S& architecture){
+    void emit(const S& ir,const fs::path& output,bool native,const S& architecture,unsigned opt_level){
         auto context_create=get<Ref(*)()>("LLVMContextCreate");
         auto context_dispose=get<void(*)(Ref)>("LLVMContextDispose");
         auto memory=get<Ref(*)(const char*,size_t,const char*)>("LLVMCreateMemoryBufferWithMemoryRangeCopy");
@@ -47,7 +47,7 @@ struct LLVMNative {
         require(t.p,"LLVM returned no host triple");
         auto checked=[&](int rc,char* error,const S& prefix){Message m{error,msg_dispose};require(rc==0,prefix+m.str());};
         Ref target=nullptr;char* error=nullptr;int rc=find_target(t.p,&target,&error);checked(rc,error,"LLVM target: ");
-        Lease tm{machine_create(target,t.p,c.p?c.p:"generic",f.p?f.p:"",3,2,0),machine_dispose}; // O3, PIC, default code model
+        Lease tm{machine_create(target,t.p,c.p?c.p:"generic",f.p?f.p:"",int(opt_level),2,0),machine_dispose}; // requested optimization, PIC, default code model
         require(tm.p,"LLVM could not create target machine");
         Lease ctx{context_create(),context_dispose};require(ctx.p,"LLVM context allocation failed");
         Ref module=nullptr;error=nullptr;
@@ -57,7 +57,8 @@ struct LLVMNative {
         Message layout_text{data_string(layout.p),msg_dispose};set_layout(module,layout_text.p);
         error=nullptr;rc=verify(module,2,&error);checked(rc,error,"LLVM IR verify: ");
         Lease options{pass_create(),pass_dispose};require(options.p,"LLVM pass options allocation failed");
-        if(auto e=run_passes(module,"default<O3>",tm.p,options.p)){Message m{error_message(e),error_dispose};throw Error("LLVM optimization: "+m.str());}
+        S pipeline="default<O"+num(opt_level)+">";
+        if(auto e=run_passes(module,pipeline.c_str(),tm.p,options.p)){Message m{error_message(e),error_dispose};throw Error("LLVM optimization: "+m.str());}
         error=nullptr;rc=verify(module,2,&error);checked(rc,error,"LLVM optimized IR verify: ");
         S name=output.string();error=nullptr;rc=emit_file(tm.p,module,name.data(),1,&error);checked(rc,error,"LLVM object emission: ");
     }

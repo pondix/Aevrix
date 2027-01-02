@@ -67,48 +67,57 @@ void av_fill_u64(av_u64s a,uint64_t x){for(size_t i=0;i<a.len;i++)a.data[i]=x;}v
 av_u64s av_slice_u64(av_u64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_u64s r=av_array_u64(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
 av_f64s av_slice_f64(av_f64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_f64s r=av_array_f64(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
 av_u64s av_clone_u64(av_u64s a){return av_slice_u64(a,0,a.len);}av_f64s av_clone_f64(av_f64s a){return av_slice_f64(a,0,a.len);}
-static inline void av_swap_u64(uint64_t *a,uint64_t *b){uint64_t t=*a;*a=*b;*b=t;}
-static void av_sift_u64(uint64_t *a,size_t root,size_t n){
-    uint64_t value=a[root];
-    while(root<n/2){size_t child=root*2+1;
-        if(child+1<n&&a[child]<a[child+1])++child;
-        if(value>=a[child])break;
-        a[root]=a[child];root=child;
-    }a[root]=value;
-}
-static void av_heap_u64(uint64_t *a,size_t n){
-    for(size_t i=n/2;i>0;--i)av_sift_u64(a,i-1,n);
-    for(size_t i=n;i>1;--i){av_swap_u64(a,a+i-1);av_sift_u64(a,0,i-1);}
-}
-static void av_intro_u64(uint64_t *a,size_t n,unsigned depth){
-    while(n>24){
-        if(!depth){av_heap_u64(a,n);return;}--depth;
-        uint64_t x=a[0],y=a[n/2],z=a[n-1];
-        uint64_t pivot=x<y?(y<z?y:(x<z?z:x)):(x<z?x:(y<z?z:y));
-        /* Hoare partition; the median is a sentinel value inside this span. */
-        size_t i=0,j=n-1;
-        for(;;){
-            while(a[i]<pivot)++i;
-            while(a[j]>pivot)--j;
-            if(i>=j)break;
-            av_swap_u64(a+i,a+j);++i;--j;
-        }
-        size_t left=j+1;
-        if(left==n){av_heap_u64(a,n);return;}
-        /* Recurse on the smaller side; tail-iterate the other. */
-        if(left<n-left){av_intro_u64(a,left,depth);a+=left;n-=left;}
-        else{av_intro_u64(a+left,n-left,depth);n=left;}
-    }
-    for(size_t i=1;i<n;++i){uint64_t v=a[i];size_t j=i;
-        while(j&&a[j-1]>v){a[j]=a[j-1];--j;}a[j]=v;
-    }
-}
-static int cmp_f(const void *p,const void *q){double a=*(const double*)p,b=*(const double*)q;return (a>b)-(a<b);}
-void av_sort_u64(av_u64s a){unsigned depth=0;for(size_t n=a.len;n>1;n>>=1)depth+=2;av_intro_u64(a.data,a.len,depth);}
-void av_sort_f64(av_f64s a){for(size_t i=0;i<a.len;i++)if(!av_finite(a.data[i]))av_fail("sort requires finite values");qsort(a.data,a.len,sizeof *a.data,cmp_f);}
+/* Type-specialized introsort: bounded recursion, heapsort fallback, and
+ * small-span insertion sort. Unlike qsort, comparisons inline. */
+#define AV_DEFINE_SORT(TYPE,SUFFIX) \
+static inline void av_swap_##SUFFIX(TYPE *a,TYPE *b){TYPE t=*a;*a=*b;*b=t;} \
+static void av_sift_##SUFFIX(TYPE *a,size_t root,size_t n){ \
+    TYPE value=a[root]; \
+    while(root<n/2){size_t child=root*2+1; \
+        if(child+1<n&&a[child]<a[child+1])++child; \
+        if(value>=a[child])break; \
+        a[root]=a[child];root=child; \
+    }a[root]=value; \
+} \
+static void av_heap_##SUFFIX(TYPE *a,size_t n){ \
+    for(size_t i=n/2;i>0;--i)av_sift_##SUFFIX(a,i-1,n); \
+    for(size_t i=n;i>1;--i){av_swap_##SUFFIX(a,a+i-1);av_sift_##SUFFIX(a,0,i-1);} \
+} \
+static void av_intro_##SUFFIX(TYPE *a,size_t n,unsigned depth){ \
+    while(n>24){ \
+        if(!depth){av_heap_##SUFFIX(a,n);return;}--depth; \
+        TYPE x=a[0],y=a[n/2],z=a[n-1]; \
+        TYPE pivot=x<y?(y<z?y:(x<z?z:x)):(x<z?x:(y<z?z:y)); \
+        /* Hoare partition; the median is a sentinel value inside this span. */ \
+        size_t i=0,j=n-1; \
+        for(;;){ \
+            while(a[i]<pivot)++i; \
+            while(a[j]>pivot)--j; \
+            if(i>=j)break; \
+            av_swap_##SUFFIX(a+i,a+j);++i;--j; \
+        } \
+        size_t left=j+1; \
+        if(left==n){av_heap_##SUFFIX(a,n);return;} \
+        /* Recurse on the smaller side; tail-iterate the other. */ \
+        if(left<n-left){av_intro_##SUFFIX(a,left,depth);a+=left;n-=left;} \
+        else{av_intro_##SUFFIX(a+left,n-left,depth);n=left;} \
+    } \
+    for(size_t i=1;i<n;++i){TYPE v=a[i];size_t j=i; \
+        while(j&&a[j-1]>v){a[j]=a[j-1];--j;}a[j]=v; \
+    } \
+} \
+    /* end */
+AV_DEFINE_SORT(uint64_t,u64)
+AV_DEFINE_SORT(double,f64)
+#undef AV_DEFINE_SORT
+static unsigned av_sort_depth(size_t n){unsigned depth=0;for(;n>1;n>>=1)depth+=2;return depth;}
+void av_sort_u64(av_u64s a){av_intro_u64(a.data,a.len,av_sort_depth(a.len));}
+void av_sort_f64(av_f64s a){for(size_t i=0;i<a.len;i++)if(!av_finite(a.data[i]))av_fail("sort requires finite values");av_intro_f64(a.data,a.len,av_sort_depth(a.len));}
 uint64_t av_sum_u64(av_u64s a){uint64_t n=0;for(size_t i=0;i<a.len;i++)n+=a.data[i];return n;}
 double av_sum_f64(av_f64s a){double n=0;for(size_t i=0;i<a.len;i++)n+=a.data[i];return n;}
-uint64_t av_search_u64(av_u64s a,uint64_t x){size_t lo=0,hi=a.len;while(lo<hi){size_t m=lo+(hi-lo)/2;if(a.data[m]<x)lo=m+1;else hi=m;}return lo<a.len&&a.data[lo]==x?lo:UINT64_MAX;}
+uint64_t av_lower_bound_u64(av_u64s a,uint64_t x){size_t lo=0,hi=a.len;while(lo<hi){size_t m=lo+(hi-lo)/2;if(a.data[m]<x)lo=m+1;else hi=m;}return lo;}
+uint64_t av_upper_bound_u64(av_u64s a,uint64_t x){size_t lo=0,hi=a.len;while(lo<hi){size_t m=lo+(hi-lo)/2;if(a.data[m]<=x)lo=m+1;else hi=m;}return lo;}
+uint64_t av_search_u64(av_u64s a,uint64_t x){uint64_t i=av_lower_bound_u64(a,x);return i<a.len&&a.data[i]==x?i:UINT64_MAX;}
 double av_dot_f64(av_f64s a,av_f64s b){if(a.len!=b.len)av_fail("array length mismatch");double sum=0;for(size_t i=0;i<a.len;i++)sum+=a.data[i]*b.data[i];return sum;}
 static int path_stat(const char *p,AV_STAT *st){if(!AV_STAT_FN(p,st))return 1;if(errno==ENOENT||errno==ENOTDIR)return 0;av_fail("filesystem stat failed");}
 bool av_file_exists(const char *p){AV_STAT st;return path_stat(p,&st)&&AV_REG(st.st_mode);}

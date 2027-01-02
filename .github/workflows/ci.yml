@@ -36,6 +36,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential clang libsqlite3-0 libcurl4 ca-certificates
       - run: |
+          python verify.py
           sh install.sh
           test "$(./aevc --host)" = "${{ matrix.host }}"
           sh smoke.sh
@@ -78,6 +79,7 @@ jobs:
           export AEVRIX_CURL_LIBRARY="$(cygpath -w "$(find '${{ matrix.prefix }}/bin' -iname 'libcurl*.dll' -print -quit)")"
           test -f "$(cygpath -u "$AEVRIX_SQLITE_LIBRARY")"
           test -f "$(cygpath -u "$AEVRIX_CURL_LIBRARY")"
+          python verify.py
           MSYS2_ARG_CONV_EXCL='*' cmd.exe /c install.cmd
           test "$(bin/aevc.exe --host | tr -d '\r')" = '${{ matrix.host }}'
           MSYS2_ARG_CONV_EXCL='*' cmd.exe /c smoke.cmd

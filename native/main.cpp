@@ -12,6 +12,8 @@
 #include <cstring>
 #include <random>
 #include <thread>
+#include <future>
+#include <chrono>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -19,6 +21,8 @@
 #else
 #include <sys/wait.h>
 #include <unistd.h>
+#include <spawn.h>
+extern char **environ;
 #endif
 namespace av {
 constexpr const char* VERSION="1.0.0";
@@ -74,8 +78,12 @@ inline int execute(const Lines& args){
     const bool ok=WaitForSingleObject(pi.hProcess,INFINITE)==WAIT_OBJECT_0&&GetExitCodeProcess(pi.hProcess,&status);
     CloseHandle(pi.hProcess);require(ok,"cannot get compiler process status");return status<=255?static_cast<int>(status):1;
 #else
-    std::vector<char*> a;for(auto& x:args)a.push_back(const_cast<char*>(x.c_str()));a.push_back(nullptr);pid_t pid=fork();require(pid>=0,"cannot create compiler process");
-    if(pid==0){execvp(a[0],a.data());perror(a[0]);_exit(127);}int status;pid_t rc;do{rc=waitpid(pid,&status,0);}while(rc<0&&errno==EINTR);require(rc==pid,"waitpid failed");return WIFEXITED(status)?WEXITSTATUS(status):128+WTERMSIG(status);
+    // posix_spawnp avoids running non-async-signal-safe library code in a forked
+    // child of the multithreaded compiler during parallel translation-unit builds.
+    std::vector<char*> a;for(auto& x:args)a.push_back(const_cast<char*>(x.c_str()));a.push_back(nullptr);
+    pid_t pid;const int error=posix_spawnp(&pid,a[0],nullptr,nullptr,a.data(),::environ);
+    require(!error,"cannot launch "+args[0]+" (POSIX error "+std::to_string(error)+")");
+    int status;pid_t rc;do{rc=waitpid(pid,&status,0);}while(rc<0&&errno==EINTR);require(rc==pid,"waitpid failed");return WIFEXITED(status)?WEXITSTATUS(status):128+WTERMSIG(status);
 #endif
 }
 struct Temp{
@@ -97,7 +105,7 @@ inline void replace_file(const fs::path& from,const fs::path& to){
 #endif
 }
 struct Config{
-    S cmd,cc,target="host",backend="c",llvm_cc;Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0,llvm_width=0;bool native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
+    S cmd,cc,target="host",backend="c",llvm_cc;Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0,llvm_width=0,opt_level=3,build_jobs=1;bool opt_explicit=false,profile_build=false,native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
 };
 inline void help(){std::cout<<"Aevrix native compiler "<<VERSION<<"\n"
     "Usage: aevc check SOURCE [--kernels FILE]\n"
@@ -105,7 +113,8 @@ inline void help(){std::cout<<"Aevrix native compiler "<<VERSION<<"\n"
     "       aevc emit-ir KERNEL [-o FILE.ll] [--llvm-vector-width auto|1|2|4|8]\n"
     "       aevc build SOURCE [-o PROGRAM] [--release|--native] [--threads N]\n"
     "          [--cc COMMAND] [--target OS] [--kernels FILE] [--lto]\n"
-    "          [--fast-math] [--sanitize|--ubsan]\n"
+    "          [--fast-math] [--sanitize|--ubsan] [--opt-level 0|1|2|3]\n"
+    "          [--build-jobs N] [--profile-build]\n"
     "          [--backend c|llvm] [--llvm-cc COMMAND] [--llvm-vector-width auto|1|2|4|8]\n"
     "       aevc run SOURCE [--release] [-- PROGRAM_ARGS...]\n"
     "       aevc ai --help\n"
@@ -127,6 +136,14 @@ inline Config parse_args(int argc,char** argv){
             S w=value();require(is(w,{"auto","1","2","4","8"}),"LLVM vector width must be auto, 1, 2, 4 or 8");c.llvm_width=w=="auto"?0:unsigned(std::stoul(w));
         }
         else if(v=="--kernels")c.kernels.push_back(fs::u8path(value()));
+        else if(v=="--opt-level"||v=="--build-jobs"){
+            require(is(c.cmd,{"build","run"}),v+" requires build or run");
+            S arg=value();unsigned n=0;auto p=std::from_chars(arg.data(),arg.data()+arg.size(),n);
+            require(p.ec==std::errc()&&p.ptr==arg.data()+arg.size(),"invalid "+v+" value");
+            if(v=="--opt-level"){require(n<=3,"optimization level must be 0..3");c.opt_level=n;c.opt_explicit=true;}
+            else{require(n>=1&&n<=16,"build jobs must be 1..16");c.build_jobs=n;}
+        }
+        else if(v=="--profile-build"){require(is(c.cmd,{"build","run"}),"--profile-build requires build or run");c.profile_build=true;}
         else if(v=="--threads"){S s=value();unsigned n=0;auto p=std::from_chars(s.data(),s.data()+s.size(),n);require(p.ec==std::errc()&&p.ptr==s.data()+s.size()&&n>=1&&n<=32,"threads must be 1..32");c.threads=n;}
         else if(v=="--fast-math"){require(c.cmd!="check","fast-math requires emit or build");c.relaxed=true;}
         else if(v=="--cc"||v=="--target"||v=="--release"||v=="--native"||v=="--lto"||v=="--sanitize"||v=="--ubsan"){
@@ -151,10 +168,11 @@ inline Config parse_args(int argc,char** argv){
         require(c.target==platform(),"LLVM backend currently requires the host target");
         require(!c.sanitize&&!c.ubsan&&!c.lto,"LLVM backend does not support sanitizer or LTO flags; use --backend c for those checks");
     }
+    require(!(c.opt_explicit&&(c.sanitize||c.ubsan)),"sanitizer builds use optimization level 1");
     if(c.release){require(!c.sanitize&&!c.ubsan,"--release and sanitizers are mutually exclusive");c.native=true;if(!c.threads)c.threads=std::min(4u,std::max(1u,std::thread::hardware_concurrency()));}
     if(!c.threads)c.threads=1;return c;
 }
-inline Lines flags(const Config& c){Lines a=command_words(c.cc);append(a,{"-std=c11","-O3","-ffp-contract=off"});if(c.target!="windows")a.push_back("-fPIC");else a.push_back("-D_WIN32_WINNT=0x0602");
+inline Lines flags(const Config& c){Lines a=command_words(c.cc);append(a,{"-std=c11","-O"+num(c.opt_level),"-ffp-contract=off"});if(c.target!="windows")a.push_back("-fPIC");else a.push_back("-D_WIN32_WINNT=0x0602");
     if(c.native){
 #if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
         // ARM64 native tuning support differs by toolchain; the conservative
@@ -171,10 +189,10 @@ inline void compile_ir(const Config& c,const S& ir,const fs::path& path,const fs
     write(path,ir);
     bool tune=c.native&&!(c.release&&arch()=="arm64");
 #if defined(__linux__)
-    if(c.llvm_cc.empty()){LLVMNative llvm;if(llvm.lib){llvm.emit(ir,obj,tune,arch());return;}}
+    if(c.llvm_cc.empty()){LLVMNative llvm;if(llvm.lib){llvm.emit(ir,obj,tune,arch(),c.opt_level);return;}}
 #endif
     S driver=c.llvm_cc.empty()?"clang":c.llvm_cc;
-    Lines args=command_words(driver);append(args,{"-O3","-Wno-override-module","-x","ir","-c",path.string(),"-o",obj.string()});
+    Lines args=command_words(driver);append(args,{"-O"+num(c.opt_level),"-Wno-override-module","-x","ir","-c",path.string(),"-o",obj.string()});
     if(c.target!="windows")args.push_back("-fPIC");
     if(tune)args.push_back(arch()=="arm64"?"-mcpu=native":"-march=native");
     int rc=execute(args);require(rc==0,"LLVM IR compilation failed; install Clang or specify --llvm-cc COMMAND");
@@ -198,6 +216,7 @@ inline int main_impl(int argc,char** argv){
     if(S(argv[1])=="ai")return ai_main(argc,argv);
     if(S(argv[1])=="docs")return docs_main(argc,argv);
     if(S(argv[1])=="stdlib"){for(auto& [n,s]:builtins)std::cout<<n<<"("<<join(s.args,", ")<<") -> "<<s.result<<"\n";for(auto& sig:convenience_signatures())std::cout<<sig<<"\n";return 0;}
+    auto build_started=std::chrono::steady_clock::now();
     Config c=parse_args(argc,argv);auto project=load_project(c.source);bool kernel=project.kind=="kernel";require(c.cmd!="run"||!kernel,"run requires a standalone general program, not a kernel library");std::set<fs::path> protect=project.files;std::vector<Kernel> kernels;std::set<S> names;
     if(kernel){require(c.kernels.empty(),"--kernels is only valid for fn programs");kernels=KernelParser(project.tokens).parse();}
     else for(auto& path:c.kernels){auto p=load_project(path);require(p.kind=="kernel","--kernels requires kernel declarations");protect.insert(p.files.begin(),p.files.end());for(auto& k:KernelParser(p.tokens).parse()){require(names.insert(k.name).second,"duplicate kernel "+k.name);kernels.push_back(std::move(k));}}
@@ -218,6 +237,7 @@ inline int main_impl(int argc,char** argv){
     S code,header;std::set<S> runtime_units;if(kernel){auto pair=generate_kernels(kernels,c.threads,c.relaxed,direct);code=std::move(pair.first);header=std::move(pair.second);}
     else{auto expanded=specialize_generics(project.tokens);General g(expanded);S wrapper=attach(g,kernels);if(!kernels.empty())code=generate_kernels(kernels,c.threads,c.relaxed,direct).first;code+=g.generate(wrapper);runtime_units=std::move(g.runtime_units);}
     require(code.size()<=MAX_C,"generated C exceeds 16 MiB");if(c.cmd=="check"){std::cout<<"OK\n";return 0;}
+    auto frontend_done=std::chrono::steady_clock::now();
     fs::path h,parent;
     if(c.cmd=="run")parent=fs::temp_directory_path();
     else{
@@ -233,16 +253,42 @@ inline int main_impl(int argc,char** argv){
         else{
             if(runtime_units.count("av_task")){args.push_back("-DAV_ENABLE_TASKS");if(c.target!="windows")args.push_back("-pthread");}
             write(tmp.path/"av_runtime.h",av_runtime_h);
-            append(args,{"-I",tmp.path.string(),src.string()});
+            append(args,{"-I",tmp.path.string()});
+            std::vector<fs::path> sources{src};
             const std::pair<const char*,const char*> units[]={{"av_runtime",av_runtime_c},{"av_db",av_db_c},{"av_std",av_std_c},{"av_json",av_json_c},{"av_http",av_http_c},{"av_dict",av_dict_c},{"av_task",av_task_c}};
             for(auto& unit:units)if(runtime_units.count(unit.first)){
-                auto path=tmp.path/(S(unit.first)+".c");write(path,unit.second);args.push_back(path.string());
+                auto path=tmp.path/(S(unit.first)+".c");write(path,unit.second);sources.push_back(path);
             }
+            // Independent translation units can compile concurrently. Each
+            // invocation has private temporaries; link only after every job
+            // succeeds, preserving optimization, target and sanitizer flags.
+            if(c.build_jobs>1&&sources.size()>1){
+                const Lines compile_flags=args;
+                for(size_t begin=0;begin<sources.size();begin+=c.build_jobs){
+                    std::vector<std::future<int>> jobs;
+                    size_t end=std::min(sources.size(),begin+c.build_jobs);
+                    for(size_t i=begin;i<end;++i){
+                        auto obj=sources[i];obj.replace_extension(".o");
+                        Lines cmd=compile_flags;append(cmd,{"-c",sources[i].string(),"-o",obj.string()});
+                        args.push_back(obj.string());
+                        jobs.push_back(std::async(std::launch::async,[cmd=std::move(cmd)]{return execute(cmd);}));
+                    }
+                    int failed=0;for(auto& job:jobs){int rc=job.get();if(rc&&!failed)failed=rc;}
+                    require(!failed,"native object compilation failed (exit "+std::to_string(failed)+")");
+                }
+            }else for(auto& source:sources)args.push_back(source.string());
             append(args,{"-lm","-o",bin.string()});
             if(is(c.target,{"linux","android","illumos"}))args.push_back("-ldl");
         }
         if(direct){auto object=tmp.path/"kernels.o";compile_ir(c,ir,tmp.path/"kernels.ll",object);args.push_back(object.string());}
         int rc=execute(args);require(rc==0,"native backend failed (exit "+std::to_string(rc)+")");
+        if(c.profile_build){
+            auto done=std::chrono::steady_clock::now();
+            auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};
+            std::cerr<<"aevc build profile: frontend_ms="<<ms(build_started,frontend_done)
+                     <<" backend_ms="<<ms(frontend_done,done)<<" total_ms="<<ms(build_started,done)
+                     <<" opt_level="<<(c.sanitize||c.ubsan?1:c.opt_level)<<" build_jobs="<<c.build_jobs<<"\n";
+        }
         if(c.cmd=="run"){Lines run{bin.string()};append(run,c.program_args);return execute(run);}
         replace_file(bin,c.out);
     }

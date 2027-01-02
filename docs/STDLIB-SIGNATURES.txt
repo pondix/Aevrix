@@ -87,6 +87,7 @@ json_valid(str) -> bool
 length(str) -> u64
 llm_chat(str, str, str, str, u64) -> str
 llm_embed(str, str, str, str, u64) -> f64s
+lower_bound_u64(u64s, u64) -> u64
 math_abs(f64) -> f64
 math_atan2(f64, f64) -> f64
 math_ceil(f64) -> f64
@@ -126,18 +127,27 @@ slice_f64(f64s, u64, u64) -> f64s
 slice_u64(u64s, u64, u64) -> u64s
 sort_f64(f64s) -> void
 sort_u64(u64s) -> void
+sql_begin(sql_session) -> void
 sql_columns(sql_rows) -> u64
+sql_commit(sql_session) -> void
 sql_exec(sql_session, str, str) -> u64
 sql_exec0(sql_session, str) -> u64
 sql_exec2(sql_session, str, str, str) -> u64
+sql_exec3(sql_session, str, str, str, str) -> u64
+sql_exec4(sql_session, str, str, str, str, str) -> u64
 sql_is_null(sql_rows, u64) -> bool
 sql_open(str, str) -> sql_session
 sql_query(sql_session, str, str) -> sql_rows
 sql_query0(sql_session, str) -> sql_rows
 sql_query2(sql_session, str, str, str) -> sql_rows
+sql_query3(sql_session, str, str, str, str) -> sql_rows
+sql_query4(sql_session, str, str, str, str, str) -> sql_rows
+sql_rollback(sql_session) -> void
 sql_scalar(sql_session, str, str) -> str
 sql_scalar0(sql_session, str) -> str
 sql_scalar2(sql_session, str, str, str) -> str
+sql_scalar3(sql_session, str, str, str, str) -> str
+sql_scalar4(sql_session, str, str, str, str, str) -> str
 sql_step(sql_rows) -> bool
 sql_text(sql_rows, u64) -> str
 sqlite_begin(sqlite) -> void
@@ -186,6 +196,7 @@ try_parse_i64(str) -> ParseI64
 try_parse_u64(str) -> ParseU64
 u64_f64(u64) -> f64
 unix_ms() -> u64
+upper_bound_u64(u64s, u64) -> u64
 write(str) -> void
 write_file(str, str) -> void
 spawn(task_function, args...) -> task_T
