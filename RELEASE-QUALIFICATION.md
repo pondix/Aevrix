@@ -59,6 +59,10 @@ Run `qualify.py` on each target: Linux x86_64 and arm64; macOS Intel and Apple S
 
 The gate checks that receipt fingerprints match this implementation/test source. Receipts are unsigned; release owners must verify provenance and the appropriateness of each test before approval. A human security/performance/release review receipt must contain the same source_sha256, reviewer identifier, and boolean security_review, performance_review and release_review fields. Do not create a review receipt without actually reviewing the code. Passing the evidence gate is not automatic approval or a warranty.
 
+## Paired performance comparison
+
+Preserve the previous native compiler binary before replacing it. Run `python3 qualify.py --before-compiler /path/to/old/aevc --benchmark-rounds 21` with the newly built compiler. The previous binary must match the host; the report records both compiler digests. Qualification checks correctness and stores median and paired timing ratios, including Q1–Q3 round dispersion, in the local receipt and full samples in `build/qualification-benchmarks.json`. Timing variability and target-specific performance must be reviewed separately; neither a successful benchmark nor an interquartile range proves universal superiority.
+
 ## Remaining production limitations
 
 - Actual native Windows, macOS, arm64 and other OS/ABI execution not performed here.

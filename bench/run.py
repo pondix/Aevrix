@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import math
+import hashlib
+from array import array
 import argparse,ctypes as c,json,os,platform,random,shlex,statistics,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -10,25 +12,65 @@ from aevrix.compiler import native_flags
 P=c.POINTER(c.c_uint64);U=c.c_uint64;N=c.c_size_t
 def setup(lib,name,types):
     f=getattr(lib,name);f.argtypes=types;f.restype=c.c_int;return f
+def paired_comparison(samples,candidate,baseline):
+    # Every sample index belongs to the same randomized round. Report the
+    # interquartile range as dispersion, not as a confidence interval.
+    current=samples[candidate];reference=samples[baseline]
+    if len(current)!=len(reference) or len(current)<3 or min(current+reference)<=0:
+        raise ValueError('paired comparison requires >=3 positive matched samples')
+    ratios=[b/a for a,b in zip(current,reference)]
+    q1,_,q3=statistics.quantiles(ratios,n=4,method='inclusive')
+    return {'candidate':candidate,'baseline':baseline,
+            'median_ratio':statistics.median(reference)/statistics.median(current),
+            'paired_median_speedup':statistics.median(ratios),
+            'paired_q1':q1,'paired_q3':q3,'rounds':len(ratios)}
+
+def summarize_samples(samples):
+    medians={k:round(statistics.median(v),6) for k,v in samples.items()}
+    def best(prefix):
+        return min((k for k in samples if k.startswith(prefix) and not (prefix=='Aevrix' and k.startswith('Aevrix C backend'))),
+                   key=lambda k:statistics.median(samples[k]),default=None)
+    candidate=best('Aevrix');comparisons={}
+    if candidate:
+        for key,prefix in (('vs_c','C '),('vs_previous','Previous Aevrix')):
+            baseline=best(prefix)
+            if baseline:comparisons[key]=paired_comparison(samples,candidate,baseline)
+    # Compare identical serial/parallel/math variants as well as fastest ones.
+    matched={}
+    for name in samples:
+        if name.startswith('Aevrix') and not name.startswith('Aevrix C backend'):
+            previous='Previous '+name
+            if previous in samples:matched[name]=paired_comparison(samples,name,previous)
+    return {'median_ms':medians,'samples_ms':samples,'comparisons':comparisons,
+            'matched_previous':matched}
+
 def measure(cases,rounds,expected=None,relaxed=False):
     rng=random.Random(822); results={name:[] for name in cases}
-    for _,f in cases.items(): assert f()[0]==0
-    values=[f()[1] for f in cases.values()]
     def equal(v,target):return math.isclose(v,target,rel_tol=1e-10,abs_tol=1e-10) if relaxed else v==target
-    assert all(equal(v,values[0]) for v in values) and (expected is None or equal(values[0],expected)),values
+    first=None
+    for name,f in cases.items():
+        status,value=f()
+        if status!=0:raise RuntimeError(f'{name}: warm-up returned {status}')
+        status,value=f()
+        if first is None:first=value
+        if status!=0 or not equal(value,first) or (expected is not None and not equal(value,expected)):
+            raise RuntimeError(f'{name}: output mismatch during warm-up')
     for _ in range(rounds):
         names=list(cases);rng.shuffle(names)
         for name in names:
             start=time.perf_counter_ns();status,v=cases[name]();elapsed=time.perf_counter_ns()-start
-            assert status==0 and equal(v,values[0])
+            if status!=0 or not equal(v,first) or (expected is not None and not equal(v,expected)):
+                raise RuntimeError(f'{name}: timed output mismatch')
             results[name].append(elapsed/1e6)
-    return {k:round(statistics.median(v),6) for k,v in results.items()},values[0]
+    return {**summarize_samples(results),'checksum':first}
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--rows',type=int,default=2_000_000);ap.add_argument('--rounds',type=int,default=11);ap.add_argument('--portable',action='store_true');ap.add_argument('--json',type=Path);ap.add_argument('--before-compiler',type=Path,help='optional previous native compiler for same-round comparison');ap.add_argument('--before-backend',choices=['c','llvm'],default='c',help='backend used by --before-compiler');ap.add_argument('--backend',choices=['c','llvm'],default='c');ap.add_argument('--compare-backends',action='store_true',help='time the current C backend alongside the LLVM backend in identical rounds');ap.add_argument('--llvm-vector-width',choices=['auto','1','2','4','8'],default='auto');ap.add_argument('--llvm-cc');args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--rows',type=int,default=2_000_000);ap.add_argument('--rounds',type=int,default=11);ap.add_argument('--portable',action='store_true');ap.add_argument('--json',type=Path);ap.add_argument('--before-compiler',type=Path,help='optional previous native compiler for same-round comparison');ap.add_argument('--before-backend',choices=['c','llvm'],default='c',help='backend used by --before-compiler');ap.add_argument('--backend',choices=['c','llvm'],default='c');ap.add_argument('--compare-backends',action='store_true',help='time the current C backend alongside the LLVM backend in identical rounds');ap.add_argument('--llvm-vector-width',choices=['auto','1','2','4','8'],default='auto');ap.add_argument('--llvm-cc');ap.add_argument('--quiet',action='store_true',help='write JSON to --json and print only progress');args=ap.parse_args()
+    if args.quiet and not args.json:ap.error('--quiet requires --json')
     if args.rows<=0 or args.rounds<3: ap.error('positive rows and >=3 rounds required')
     if args.before_backend!='c' and not args.before_compiler:ap.error('--before-backend requires --before-compiler')
     if args.compare_backends and (args.backend!='llvm' or args.before_compiler):ap.error('--compare-backends requires --backend llvm and cannot be combined with --before-compiler')
     if args.backend!='llvm' and (args.llvm_vector_width!='auto' or args.llvm_cc):ap.error('LLVM options require --backend llvm')
+    if args.before_compiler and not args.before_compiler.is_file():ap.error('--before-compiler must name an existing native compiler executable')
     cc=os.environ.get('CC','gcc' if sys.platform=='win32' else 'cc'); native=not args.portable
     active=['--backend',args.backend]
     if args.backend=='llvm':
@@ -39,6 +81,9 @@ def main():
     previous_flags=['--backend','llvm']+(['--llvm-cc',args.llvm_cc] if args.llvm_cc else []) if args.before_backend=='llvm' else []
 
     suffix='.dylib' if sys.platform=='darwin' else '.dll' if sys.platform=='win32' else '.so'
+    def progress(message):
+        if args.quiet:print(message,flush=True)
+    progress('Building current and C benchmark libraries'+(' and previous compiler variants' if prev_command else '')+'…')
     with tempfile.TemporaryDirectory() as d, NativeLibraries() as libs:
         d=Path(d);av=d/('av'+suffix);par=d/('par'+suffix);base=d/('c'+suffix);rel=d/('rel'+suffix);relpar=d/('relpar'+suffix);cfast=d/('cfast'+suffix)
         cmd=[*compiler_command(),'build',str(ROOT/'examples/analytics.aev'),'-o',str(av),'--cc',cc]+active+(['--native'] if native else [])
@@ -85,7 +130,8 @@ def main():
         }
         expected=sum(int(a[i])*int(b[i]) for i in range(n) if r[i]==3)&((1<<64)-1)
         add_previous(revenue,'av_filtered_revenue',common,params)
-        med,value=measure(revenue,args.rounds,expected);results['filtered_revenue']={'median_ms':med,'checksum':value}
+        results['filtered_revenue']=measure(revenue,args.rounds,expected)
+        progress('  filtered_revenue: verified and timed')
         common=[P,N,P];params=(a,n,c.byref(out))
         moments={
           'Aevrix':call(setup(aev,'av_moments',common),params),
@@ -97,7 +143,8 @@ def main():
         }
         expected=sum(int(x)+int(x)*int(x) for x in a)&((1<<64)-1)
         add_previous(moments,'av_moments',common,params)
-        med,value=measure(moments,args.rounds,expected);results['moments']={'median_ms':med,'checksum':value}
+        results['moments']=measure(moments,args.rounds,expected)
+        progress('  moments: verified and timed')
         mix={
           'Aevrix':call(setup(aev,'av_mix_hash',common),params),
           'Aevrix 4 workers':call(setup(parallel,'av_mix_hash',common),params),
@@ -112,7 +159,8 @@ def main():
             return z^(z>>33)
         expected=sum(map(hashmix,a))&mask
         add_previous(mix,'av_mix_hash',common,params)
-        med,value=measure(mix,args.rounds,expected);results['integer_mix']={'median_ms':med,'checksum':value}
+        results['integer_mix']=measure(mix,args.rounds,expected)
+        progress('  integer_mix: verified and timed')
         # Independent f64 inputs and equally optimized C comparison.
         D=c.c_double;DP=c.POINTER(D);fa=(D*n)();fb=(D*n)();dout=D()
         clib.init_f64.argtypes=[DP,DP,N];clib.init_f64.restype=None;clib.init_f64(fa,fb,n)
@@ -125,7 +173,8 @@ def main():
         if previous: strict[comparison+' strict']=dcall(setup(previous['serial'],'av_dot',common))
         expected=0.0
         for i in range(n):expected+=fa[i]*fb[i]
-        med,value=measure(strict,args.rounds,expected);results['dot_strict']={'median_ms':med,'checksum':value}
+        results['dot_strict']=measure(strict,args.rounds,expected)
+        progress('  dot_strict: verified and timed')
         relaxed_cases={
             'Aevrix relaxed':dcall(setup(relaxed,'av_dot',common)),
             'Aevrix relaxed 4 workers':dcall(setup(relaxed_par,'av_dot',common)),
@@ -137,7 +186,8 @@ def main():
             relaxed_cases[comparison+' relaxed']=dcall(setup(previous['relaxed'],'av_dot',common))
             relaxed_cases[comparison+' relaxed 4 workers']=dcall(setup(previous['relaxed_parallel'],'av_dot',common))
         expected=math.fsum(fa[i]*fb[i] for i in range(n))
-        med,value=measure(relaxed_cases,args.rounds,expected,relaxed=True);results['dot_relaxed']={'median_ms':med,'checksum':value,'relative_tolerance':1e-10}
+        results['dot_relaxed']={**measure(relaxed_cases,args.rounds,expected,relaxed=True),'relative_tolerance':1e-10}
+        progress('  dot_relaxed: verified and timed')
         # Fused array map: every output is compared with independent Python arithmetic
         # before timing; sampled outputs are checked on each randomized timing round.
         maplibs=[]
@@ -167,12 +217,19 @@ def main():
                 rc=f(*args);return rc,(scratch[0],scratch[n//2],scratch[n-1])
             return run
         cases={name:mapcall(f,params) for name,(f,params) in funcs.items()}
+        # Calculate the independent reference once, then compare every byte
+        # of every implementation's output. Avoid repeating millions of
+        # Python integer expressions for each candidate.
+        reference=array('Q',(((a[i]^b[i])*3)&mask for i in range(n)))
+        if reference.itemsize!=c.sizeof(U):raise RuntimeError('u64 reference width mismatch')
+        expected_bytes=reference.tobytes()
         for name,f in cases.items():
-            assert f()[0]==0,name
-            assert all(scratch[i]==((a[i]^b[i])*3)&mask for i in range(n)),name
-        expected=tuple(((a[i]^b[i])*3)&mask for i in (0,n//2,n-1))
-        med,value=measure(cases,args.rounds,expected)
-        results['array_map']={'median_ms':med,'checksum':list(value),'correctness':'all output elements verified before timing; three sampled elements checked per timed call'}
+            status,_=f()
+            if status!=0 or bytes(scratch)!=expected_bytes:
+                raise RuntimeError(f'{name}: full map output mismatch')
+        expected=tuple(reference[i] for i in (0,n//2,n-1))
+        results['array_map']={**measure(cases,args.rounds,expected),'checksum':list(expected),'correctness':'all output elements verified before timing; three sampled elements checked per timed call'}
+        progress('  array_map: verified and timed')
         report={'cpu_arch' :platform.machine(),'os':platform.platform(),'compiler':subprocess.check_output(shlex.split(cc)+['--version'],text=True).splitlines()[0],'flags':native_flags(native,threads=4),'rows':n,'rounds':args.rounds,'results':results,'relaxed_flags':native_flags(native,fast_math=True,threads=4),'note':'Synthetic data; randomized order, median wall-clock; matching native backend flags within each workload; non-fused or single-thread C is not a language ceiling.'}
         report['parallel_comparison']='Regular C launches workers per call; C reused uses a persistent Linux worker group or native macOS/Windows OS pool. Aevrix revision 8 uses the reusable dispatch path. Warm-up calls precede randomized timing. Compare both C baselines; the faster is the stronger comparison.'
         report['aevrix_backend']=args.backend
@@ -186,7 +243,8 @@ def main():
         if args.compare_backends:report['comparison_backend']='c'
         if args.before_compiler:
             report['previous_compiler']=str(args.before_compiler.name);report['previous_backend']=args.before_backend
-        print(json.dumps(report,indent=2))
+            report['previous_compiler_sha256']=hashlib.sha256(args.before_compiler.read_bytes()).hexdigest()
+        if not args.quiet:print(json.dumps(report,indent=2))
         if args.json:
             args.json.parent.mkdir(parents=True,exist_ok=True)
             args.json.write_text(json.dumps(report,indent=2)+'\n')

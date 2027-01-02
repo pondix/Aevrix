@@ -1,5 +1,11 @@
 # Aevrix change log
 
+## Target-driven LLVM map tuning and paired performance evidence
+
+- ARM64 auto cached maps leave the vector width and unroll policy to LLVM instead of forcing four logical lanes. ARM64 inbounds element addressing, non-wrapping loop indices and pointer access attributes expose checked leaf contracts to the optimizer; existing x86-64 IR stays unchanged. Explicit widths remain available.
+- Qualification can compare a preserved native compiler with the current one and optimized C in identical randomized rounds. Reports retain per-variant samples, median ratios, paired speedup quartiles and matched worker/math variants. Timed outputs are checked independently of Python assertion settings.
+- Full array-map output validation computes one reference buffer and compares each complete output, rather than repeating Python arithmetic for every variant. Qualification prints concise benchmark progress; detailed JSON remains in the evidence directory.
+
 ## ARM64 kernel and qualification improvements
 
 - LLVM can keep equality-filtered integer payloads lazy when the predicate uses an independent selector array on ARM64.

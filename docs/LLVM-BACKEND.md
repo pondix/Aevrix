@@ -51,12 +51,20 @@ On macOS add `--llvm-cc cc` to use Apple Clang for emitted IR. The benchmark rec
 
 - Large x86-64 u64/f64 map outputs (at least 524288 elements per worker) use cache-line-aligned streaming stores. A short scalar prefix and tail protect arbitrary lengths and alignments. A memory fence precedes publication of the result. Small maps remain cached. Explicit `--llvm-vector-width 1|2|4|8` disables the adaptive streaming path; use it for repeated cache-resident output or to tune a workload.
 - Linux uses a bounded reusable worker group per generated module, initialized only on the first parallel job. Concurrent calls may fall back to their own synchronous workers. Module unload joins the worker group. macOS and Windows retain their OS dispatch/thread pools.
-- Parallel map partitions end on 64-byte boundaries when possible, preventing two workers from writing the same output cache line. This applies to both C and LLVM lowering.
+- Parallel map partitions end on 128-byte boundaries on Apple ARM64 and 64-byte boundaries elsewhere when possible, preventing two workers from writing the same output cache line. This applies to both C and LLVM lowering.
 - Strict floating-point reductions calculate independent expressions in SIMD blocks (four lanes on x86-64, two on ARM64), then add each lane in the original sequence. There is no reassociation or fused multiply-add. The scalar tail retains exact order.
 - Pure additive unsigned sums are fused into one modulo-2^64 reduction. Float-containing kernels and non-additive post-reduction expressions remain unchanged.
 - Complex scalar masked unsigned expressions with a zero arm and at least three branch input arrays evaluate only the chosen branch. The native LLVM target cost model chooses the instruction width for full-width integer multiply; portable builds do not assume host-specific instructions.
-- Normal cached maps and relaxed floating-point reductions use LLVM's target vectorization strategy rather than a fixed narrow lane width.
+- Normal cached maps (including ARM64 integer maps) and relaxed floating-point reductions use LLVM's target vectorization and unrolling strategy rather than a forced narrow lane width. ARM64 checked leaf pointers use inbounds addressing and non-wrapping loop indices; existing x86-64 IR is unchanged. Explicit widths remain available for tuning.
 
-To compare against an earlier native Aevrix LLVM compiler built for the same host, use `--before-compiler PATH --before-backend llvm` in the benchmark runner. Use `--native` for direct compiler builds and omit `--portable` from the benchmark runner to enable host-specific tuning. The streaming strategy is enabled on x86-64 only; ARM64 keeps cached maps until measured on native hardware. Exact floating-point addition has a dependency chain, so its speed advantage is inherently workload- and CPU-dependent.
+To compare against an earlier native Aevrix LLVM compiler built for the same host, use `--before-compiler PATH --before-backend llvm` in the benchmark runner. Use `--native` for direct compiler builds and omit `--portable` from the benchmark runner to enable host-specific tuning. The streaming strategy is enabled on x86-64 only; ARM64 keeps cached maps. No ARM64 speedup is assumed without native evidence. Exact floating-point addition has a dependency chain, so its speed advantage is inherently workload- and CPU-dependent.
 
 The benchmark includes an ordinary four-worker C implementation and a stronger C implementation using persistent Linux workers or the OS dispatch pool on macOS/Windows. Compare against both (prefer the lower C median). Warm-up is outside timing. The C map baseline uses cached stores; manually optimized C with non-temporal stores can also implement the streaming technique.
+
+For a paired local qualification, preserve the old compiler executable **before** installing the new source, then run:
+
+```sh
+python3 qualify.py --before-compiler /path/to/old/aevc --before-backend llvm --benchmark-rounds 21
+```
+
+The previous compiler must be a trusted executable for the same host. Both versions use identical input, worker counts, math modes and randomized rounds. The evidence records its SHA-256, fastest valid variants, same-variant comparisons and individual timing samples in `build/qualification-benchmarks.json`. A speedup greater than 1 favors the new compiler; the middle 50% of round ratios (Q1–Q3) describes variability, not statistical confidence. Qualification passing means correctness and checks passed, not that Aevrix beat C.

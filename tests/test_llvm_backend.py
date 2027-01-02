@@ -113,7 +113,9 @@ class LLVMBackendTests(unittest.TestCase):
         if __import__('platform').machine().lower() in ('aarch64','arm64'):
             self.assertIn('phi i64',masked)
             simple=text.split('@av_ir_leaf_simple_map',1)[1].split('}',1)[0]
-            self.assertIn('<4 x i64>',simple)
+            self.assertNotIn('<4 x i64>',simple)
+            self.assertIn('getelementptr inbounds i64',simple)
+            self.assertIn('add nuw i64',simple)
         fn=call(self.compilers['auto'],'simple_map',[c.POINTER(U),N,c.POINTER(U),N,c.POINTER(U),N])
         for n in (0,1,3,4,5,7,31,1031):
             aa=(U*n)(*[MASK-i for i in range(n)]);bb=(U*n)(*range(n));out=(U*n)()

@@ -51,7 +51,7 @@ The direct backend includes adaptive streaming for large x86-64 array maps, cach
 
 ## Build and test evidence
 
-Run `python3 qualify.py --benchmark` on your own machine. It reports only your local tests, documentation, sanitizers and C benchmarks. Each report records its own host and test configuration. Global release packaging readiness is a separate command: `python3 qualify.py --production --evidence-dir PATH`. See the [technical release process](release/GA-RELEASE.md) for cross-platform qualification and publication.
+Run `python3 qualify.py` on your own machine (benchmarks are enabled by default). Preserve the previous native compiler before updating and add `--before-compiler /path/to/old/aevc --benchmark-rounds 21` to compare both versions in the same randomized rounds. It reports only your local tests, documentation, sanitizers and C benchmarks. Each report records its own host and test configuration. Global release packaging readiness is a separate command: `python3 qualify.py --production --evidence-dir PATH`. See the [technical release process](release/GA-RELEASE.md) for cross-platform qualification and publication.
 
 ## Start here
 

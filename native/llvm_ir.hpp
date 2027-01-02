@@ -6,6 +6,15 @@
 namespace av {
 // Typed LLVM IR, independent of the C expression emitter. The checked public
 // ABI and synchronous scheduling stay in kernel.hpp; leaves have no public ABI.
+// Keep established x86-64 IR unchanged while tuning ARM64. The host-only
+// direct LLVM backend emits checked array leaves for its own architecture.
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
+inline const S ir_gep="getelementptr inbounds ",ir_index_add="add nuw i64 ",
+    ir_input_ptr="ptr nocapture readonly",ir_output_ptr="ptr noalias nocapture writeonly";
+#else
+inline const S ir_gep="getelementptr ",ir_index_add="add i64 ",
+    ir_input_ptr="ptr readonly",ir_output_ptr="ptr noalias";
+#endif
 inline S llvm_type(const S& t){return t=="u64"?"i64":t=="f64"?"double":"i1";}
 inline S llvm_memtype(const S& t){return t=="bool"?"i8":llvm_type(t);}
 inline S ir_type(const S& t,unsigned width){S ty=llvm_type(t);return width==1?ty:"<"+num(width)+" x "+ty+">";}
@@ -63,22 +72,10 @@ inline bool ir_vector_safe(const Kernel& k,const Subs& reds,bool relaxed){
 inline unsigned ir_width(const Kernel& k,const Subs& reds,bool relaxed,unsigned request){
     if(!ir_vector_safe(k,reds,relaxed))return 1;
     if(request)return request;
-    if(mapresult(k)){
-#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
-        // Four independent u64 elements expose two NEON vectors to the
-        // optimizer for simple integer maps; avoid forcing expensive general
-        // i64 multiplies into software-emulated vector operations.
-        if(k.result=="u64"){
-            for(const auto& n:k.nodes)if(n.op=="*"&&n.ty=="u64"){
-                auto cheap=[](const Node& v){return v.op=="literal"&&
-                    is(v.value,{"UINT64_C(0)","UINT64_C(1)","UINT64_C(2)","UINT64_C(3)","UINT64_C(4)","UINT64_C(8)","UINT64_C(16)"});};
-                if(!cheap(k.nodes[n.args[0]])&&!cheap(k.nodes[n.args[1]]))return 1;
-            }
-            return 4;
-        }
-#endif
-        return 1; // target selects normal map vector width
-    }
+    // Scalar-form cached maps let the target pipeline select vector width,
+    // interleave count and tail handling. Hard-coding four logical lanes on
+    // ARM64 can prevent NEON's target-dependent unrolling/interleaving.
+    if(mapresult(k))return 1;
     // Let LLVM choose target-width vectorization and independent accumulators
     // for relaxed floating-point reductions instead of forcing narrow lanes.
     if(relaxed)for(auto& [id,r]:reds)if(k.nodes[id].ty=="f64")return 1;
@@ -143,7 +140,7 @@ struct IRFunction {
         else if(n.op=="param"){
             S p="%p"+n.value;
             if(n.vec){
-                S ptr=let("getelementptr "+llvm_memtype(n.ty)+", ptr "+p+", i64 "+index);
+                S ptr=let(ir_gep+llvm_memtype(n.ty)+", ptr "+p+", i64 "+index);
                 S mem=ir_mem_type(n.ty,lanes);unsigned alignment=n.ty=="bool"?1:8;
                 value=let("load "+mem+", ptr "+ptr+", align "+num(alignment));
                 if(n.ty=="bool")value=let("icmp ne "+mem+" "+value+", zeroinitializer");
@@ -184,7 +181,7 @@ struct IRFunction {
         if(map){
             S value=expr(k.root,memo);
             if(k.result=="bool")value=let("zext "+ty("bool")+" "+value+" to "+ir_mem_type("bool",lanes));
-            S ptr=let("getelementptr "+llvm_memtype(k.result)+", ptr %out, i64 "+index);
+            S ptr=let(ir_gep+llvm_memtype(k.result)+", ptr %out, i64 "+index);
             line("store "+ir_mem_type(k.result,lanes)+" "+value+", ptr "+ptr+", align "+num(streaming?64:(k.result=="bool"?1:8))+(streaming?", !nontemporal !0":""));
         }else for(auto& [id,r]:reds){
             auto& red=k.nodes[id];S value=expr(red.args[0],memo);
@@ -208,16 +205,16 @@ struct IRFunction {
         jump(head);start(head);index=let("load i64, ptr %index");
         S cond=let("icmp ult i64 "+index+", "+(bound.empty()?(vector?"%vectorlimit":"%len"):bound));
         branch(cond,work,done);start(work);body(vector);
-        S next=let("add i64 "+index+", "+num(lanes));line("store i64 "+next+", ptr %index");jump(head);start(done);
+        S next=let(ir_index_add+index+", "+num(lanes));line("store i64 "+next+", ptr %index");jump(head);start(done);
     }
     S generate(){
         if(!map&&reds.empty())return ""; // scalar expression stays checked C
         Lines args;for(size_t i=0;i<k.args.size();++i){
-            auto& p=k.args[i];args.push_back((p.vec?"ptr readonly":p.ty=="bool"?"i64":llvm_type(p.ty))+" %p"+num(i));
+            auto& p=k.args[i];args.push_back((p.vec?ir_input_ptr:p.ty=="bool"?"i64":llvm_type(p.ty))+" %p"+num(i));
         }
         args.push_back("i64 %len");
-        if(map)args.push_back("ptr noalias %out");
-        else for(auto& [id,r]:reds)args.push_back("ptr noalias %out"+r);
+        if(map)args.push_back(ir_output_ptr+" %out");
+        else for(auto& [id,r]:reds)args.push_back(ir_output_ptr+" %out"+r);
         code.push_back("define hidden void @"+ir_symbol(k)+"("+join(args,", ")+") {");
         start("entry");line("%index = alloca i64, align 8");line("store i64 0, ptr %index");
         for(auto& [id,r]:reds){
