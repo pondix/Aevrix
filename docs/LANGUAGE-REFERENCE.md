@@ -27,7 +27,7 @@ The `aevc` command is the single entry point. The Windows wrapper `aevc.cmd` tak
 | `--threads N`        | 1–32 workers for sufficiently large elementwise maps, unsigned-integer reductions and explicitly relaxed f64 reductions. Default: 1. Smaller kernels and strict f64 reductions remain sequential. |
 | `--release`          | Host CPU optimization and up to four workers unless overridden. Does not relax math or bounds checks.                                                                                             |
 | `--native`           | Tune for build-host CPU; resulting program may require the same instruction set.                                                                                                                  |
-| `--fast-math`        | Opt in to potentially non-IEEE-preserving floating-point compiler transformations, including multicore f64 reductions if threads are enabled.                                                     |
+| `--fast-math`        | Opt in to potentially non-IEEE-preserving floating-point transformations, including multicore f64 reductions if threads are enabled. C runtime finite-value safety checks remain enabled.                                                     |
 | `--opt-level 0..3` | Select C/LLVM optimization; default 3. Level 0 is useful for quick development builds. Explicit levels cannot be combined with sanitizer builds (which use level 1). |
 | `--build-jobs 1..16` | Parallel compilation of independent C translation units in general programs, including hybrid builds. Default 1; kernel-only single-unit builds are unchanged. Independent of `--threads`. |
 | `--profile-build` | Print frontend, backend and total compilation wall-clock milliseconds to stderr; program stdout is unchanged. |

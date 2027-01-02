@@ -38,7 +38,7 @@ The frontend resolves types and builds an expression DAG. The direct backend low
 | `--build-jobs 1..16` | Parallel independent C units in hybrid builds, independent of kernel workers. Default 1. |
 | `--profile-build` | Print frontend/backend/total build timings on stderr. |
 | `--threads 4` | Use existing checked, synchronous work partitioning where permitted. |
-| `--fast-math` | Opt into relaxed floating-point ordering and finite-input assumptions; never enabled implicitly. |
+| `--fast-math` | Opt into relaxed floating-point ordering and finite-input assumptions in direct LLVM leaves; C runtime compilation retains finite-value checks. Never enabled implicitly. |
 
 Strict f64 reductions retain left-to-right accumulation and do not contract multiply/add. Expressions with division are conservatively scalar-lowered; short-circuit branches preserve lazy evaluation. Unsigned arithmetic is modulo 2^64 and shift counts are masked. Explicit vector widths are ignored when semantics require scalar lowering. No LLVM backend support for sanitizer or LTO flags ; use `--backend c` for those builds.
 

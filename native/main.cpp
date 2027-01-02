@@ -182,7 +182,12 @@ inline Lines flags(const Config& c){Lines a=command_words(c.cc);append(a,{"-std=
 #else
         a.push_back("-march=native");
 #endif
-    }if(c.relaxed)a.push_back("-ffast-math");if(c.threads>1&&c.target!="windows")a.push_back("-pthread");if(c.lto)a.push_back("-flto");
+    }if(c.relaxed){
+        // Relax arithmetic ordering, not finite-value assumptions: standard-library
+        // checks (sort, parsing, formatting, conversion, JSON) must remain effective
+        // even on Clang, which can otherwise fold integer exponent-bit checks.
+        append(a,{"-ffast-math","-fno-finite-math-only"});
+    }if(c.threads>1&&c.target!="windows")a.push_back("-pthread");if(c.lto)a.push_back("-flto");
     if(c.sanitize||c.ubsan)append(a,{"-O1","-g","-fno-omit-frame-pointer",c.sanitize?"-fsanitize=address,undefined":"-fsanitize=undefined"});return a;
 }
 inline void compile_ir(const Config& c,const S& ir,const fs::path& path,const fs::path& obj){
