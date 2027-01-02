@@ -27,6 +27,23 @@ kernel transform(data: u64[]) -> u64[] {
 
 The frontend resolves types and builds an expression DAG. The direct backend lowers that DAG to SSA instructions, forms a single traversal for maps or multiple reductions, and reuses dominating computed values. For eligible operations it emits vector loops, with scalar tails for arbitrary lengths. The checked wrapper verifies equal array lengths, non-null pointers, representable byte ranges and output disjointness before calling private machine-code leaves.
 
+### Reuse and compose map kernels
+
+```aevrix
+kernel revenue(price: u64[], quantity: u64[]) -> u64[] => price * quantity
+kernel masked(value: u64[], region: u64[], wanted: u64) -> u64[] => select(region == wanted, value, 0)
+kernel total(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64 => sum(masked(revenue(price, quantity), region, wanted))
+```
+
+Here the compiler inlines both previously declared maps into a single reduction DAG. There are no intermediate arrays or kernel calls in the final leaf; the public ABI length and pointer validation remains unchanged. This works for C11 as well as direct LLVM. Map parameters must match scalar/vector shape and type exactly, and cannot be reduced expressions. This is kernel-expression composition, not arbitrary whole-language fusion.
+
+```sh
+aevc run examples/composed_pipeline.aev --kernels examples/composed_kernels.aev --backend llvm --release
+python3 bench/compare_fusion.py --before /path/to/old/aevc --after bin/aevc --json build/paired-composition.json
+```
+
+The benchmark distinguishes the old and new materialized pipeline from the new composed pipeline. It verifies checksums, records managed peak bytes and randomized same-host timing ratios. It is not a comparison with handcrafted fused C.
+
 | Flag | Behavior |
 |---|---|
 | `--backend llvm` | Select direct LLVM kernel object emission. |

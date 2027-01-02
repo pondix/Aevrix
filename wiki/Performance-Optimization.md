@@ -19,12 +19,14 @@ improves ordinary general-purpose code, not just data-parallel kernels.
   its defined result of 64 for leading/trailing zero count.
 - Generated functions inline call-depth accounting, retaining the configured
   AEVRIX_MAX_CALL_DEPTH check even for recursion.
-- Integer sorting uses allocation-free introsort with median-of-three Hoare
-  partitioning, insertion sort for short spans, smaller-side recursion and
-  heapsort fallback. It retains ascending u64 order and worst-case O(n log n)
-  time. Finite floating-point sorting uses the corresponding typed introsort.
+- Unsigned arrays of at least 1,024 elements use an allocation-free, byte-wise MSD radix partition. It skips common high bytes, detects monotonic spans, permutes buckets in place and has at most eight radix levels. Small spans and finite f64 arrays use the typed introsort with bounded recursion and heapsort fallback. No managed scratch buffer is required.
+- The general frontend recognizes a direct immutable array's length as the upper bound of a half-open range. It removes only the checks proven redundant for the induction index on that same descriptor. Unrelated or mutable descriptors and computed indices retain checks. Literal stores are similarly proven by the exact allocation length.
+- Earlier map kernels can be composed inside later maps and reductions. The typed DAG is expanded before either C or LLVM lowering, so the final kernel traverses data without materializing intermediate arrays. See [the language reference](Language-Reference#compose-reusable-maps) for restrictions and examples.
 
 - Fully overwritten managed array literals, clones, slices and map outputs skip duplicate zero initialization in the default allocator; allocation metadata, budget and reference counts are unchanged. Public constructors and custom allocator zeroing retain their existing behavior.
+
+- Fully overwritten text slices, replacements, file reads and path joins skip a redundant payload zero fill and write their terminating NUL explicitly. String repetition copies the initialized prefix in exponentially growing, non-overlapping chunks instead of one copy per repetition. Custom allocator initialization and the memory budget remain unchanged.
+
 
 ### Measure on your own machine
 
@@ -44,7 +46,7 @@ output order and a rolling checksum. Runtime timers exclude data preparation,
 printing, and process startup. Build measurements include complete compilation
 and linking. Reported values are not a universal language ranking.
 
-The included measurement receipt is [bench/upgrade-comparison.json](https://github.com/pondix/Aevrix/blob/main/bench/upgrade-comparison.json).
+The earlier measurement receipt is [bench/upgrade-comparison.json](https://github.com/pondix/Aevrix/blob/main/bench/upgrade-comparison.json). Current local composition, application and C comparison evidence is documented separately in [qualification evidence](Performance-Evidence#composable-kernel-and-runtime-revision-local-linux-x86-64-evidence).
 The previous kernel benchmarks remain historical comparisons against equivalent C
 workloads. Cross-platform and live-service qualification is tracked separately
 in [tests/qualification.json](https://github.com/pondix/Aevrix/blob/main/tests/qualification.json).

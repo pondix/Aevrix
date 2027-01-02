@@ -1,0 +1,81 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "machine": "x86_64",
+  "before_sha256": "ac74bf282e23dd339e1d244e02c06634e959ec887a5be92bac3127028a8783a2",
+  "after_sha256": "68930342b0e826bf5658206198a9d23b7e6a5097b8d6566d5a114717c1850850",
+  "backend": "llvm",
+  "native": false,
+  "rows": 500000,
+  "iterations": 12,
+  "workers": 4,
+  "rounds": 11,
+  "checksum": 12482006306097939661,
+  "results": {
+    "before_materialized": {
+      "median_ms": 50.322329,
+      "peak_managed_bytes": 20000400,
+      "samples_ms": [
+        38.851954,
+        35.168245,
+        58.094744,
+        50.322329,
+        41.127043,
+        42.730954,
+        47.479542,
+        65.981122,
+        57.845158,
+        55.941249,
+        62.577867
+      ]
+    },
+    "after_materialized": {
+      "median_ms": 45.376638,
+      "peak_managed_bytes": 20000400,
+      "samples_ms": [
+        38.26401,
+        32.028479,
+        59.980935,
+        39.571502,
+        45.376638,
+        47.632322,
+        42.539378,
+        53.029968,
+        48.856693,
+        46.204189,
+        42.63316
+      ]
+    },
+    "after_composed": {
+      "median_ms": 2.561222,
+      "peak_managed_bytes": 12000240,
+      "samples_ms": [
+        5.745105,
+        2.258334,
+        2.250081,
+        5.162595,
+        2.232315,
+        2.952133,
+        2.561222,
+        2.742947,
+        3.141869,
+        2.393679,
+        2.306076
+      ]
+    }
+  },
+  "paired_composed_vs_before": {
+    "median": 18.423494,
+    "q1_q3": [
+      15.023627,
+      23.712617
+    ]
+  },
+  "paired_composed_vs_after_materialized": {
+    "median": 16.609016,
+    "q1_q3": [
+      14.866274,
+      19.317896
+    ]
+  },
+  "note": "Same native host, row values, math contract, rounds and worker cap. No C comparison; the composed program uses a new kernel syntax. Peak includes setup and live managed arrays; allocator and dispatch costs are part of the timed pipeline."
+}

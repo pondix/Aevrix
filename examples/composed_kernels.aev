@@ -1,0 +1,13 @@
+// Each prior map is an element expression; composing it does not allocate.
+kernel revenue(price: u64[], quantity: u64[]) -> u64[] {
+    return price * quantity;
+}
+kernel mask_region(value: u64[], region: u64[], wanted: u64) -> u64[] {
+    return select(region == wanted, value, 0);
+}
+kernel region_revenue(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64 {
+    return sum(mask_region(revenue(price, quantity), region, wanted));
+}
+kernel region_values(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64[] {
+    return mask_region(revenue(price, quantity), region, wanted);
+}

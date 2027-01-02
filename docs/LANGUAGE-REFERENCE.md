@@ -348,7 +348,9 @@ Integer conversions reject overflow. Float-to-integer truncates toward zero afte
 
 ### Arrays and numerical algorithms
 
-Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Sorting uses typed introsort with bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
+A half-open range such as `for i in 0..len(values)` (or `range(len(values))`) over an immutable array descriptor proves that the direct `values[i]` index is valid. Both reads and writes can lower to direct access inside that specific loop; the same array's elements remain mutable. Mutable descriptors, different arrays, computed indices such as `i+1`, and arbitrary indices retain their normal runtime checks.
+
+Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Unsigned sorting uses allocation-free MSD radix partitioning for arrays of at least 1,024 elements and typed introsort for smaller spans; f64 uses typed introsort. Introsort has bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
 
 <div class="table-scroll">
 
@@ -485,6 +487,30 @@ Array-returning kernels compute one output per input position. The compiler fuse
     kernel mix(x: u64[], y: u64[]) -> u64[] {
         return (x ^ y) * 3;
     }
+
+### Compose reusable maps
+
+A map declared earlier in the kernel module can be called within a later kernel expression. The compiler substitutes its typed expression graph rather than allocating its result. The vector arguments must match declared vector element types; scalar arguments must match scalar types. Vector inputs to the outer kernel still have equal lengths. Composition is a lazy element expression, not a call to a managed application function. Reduction-returning kernels, forward references, recursion and reduced arguments are rejected. Expansion is bounded by the compiler's graph and nesting limits.
+
+```aevrix
+kernel revenue(price: u64[], quantity: u64[]) -> u64[] {
+    return price * quantity;
+}
+kernel mask_region(value: u64[], region: u64[], wanted: u64) -> u64[] {
+    return select(region == wanted, value, 0);
+}
+kernel region_revenue(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64 {
+    return sum(mask_region(revenue(price, quantity), region, wanted));
+}
+```
+
+The final reduction walks the input once and does not create revenue or mask arrays. Both C and LLVM kernel backends support composition. Strict floating-point kernels retain their chosen order and do not enable fast math. Separate calls from a general application still materialize the returned arrays; composition only occurs within a kernel expression.
+
+```sh
+aevc run examples/composed_pipeline.aev --kernels examples/composed_kernels.aev --backend llvm --release
+```
+
+Expected output: 110, then 0, 20, 0, 200 on separate lines.
 
 ### General application integration
 

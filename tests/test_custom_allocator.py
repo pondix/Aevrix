@@ -29,6 +29,12 @@ int main(int argc,char **argv){
  for(int i=0;i<4;i++){if(u.data[i]!=0||f.data[i]!=0.0)return 6;u.data[i]=i;f.data[i]=i;}
  av_drop(av_owner(u.data));av_drop(av_owner(f.data));
  if(c.a!=3||c.f!=3||av_memory_live()!=0)return 7;
+ char *text=av_text_overwrite(9);
+ for(int i=0;i<=9;i++)if(text[i]!=0)return 8;
+ memset(text,'x',9);
+ if(strlen(text)!=9)return 9;
+ av_drop(av_owner(text));
+ if(c.a!=4||c.f!=4||av_memory_live()!=0)return 10;
  puts("custom allocator verified");return 0;
 }''')
             subprocess.run([cc,'-std=c11','-I',str(ROOT/'runtime'),str(source),str(ROOT/'runtime/av_runtime.c'),'-o',str(exe),'-lm'],check=True,capture_output=True,timeout=60)

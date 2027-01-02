@@ -22,6 +22,7 @@ Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program l
 | Parse structured JSON | [`tutorials/json.aev`](tutorials/json.aev) |
 | File input and output | [`tutorials/files.aev`](tutorials/files.aev) |
 | Map across arrays with fused kernels | [`array_pipeline.aev`](array_pipeline.aev) |
+| Compose reusable maps into one traversal | [`composed_pipeline.aev`](composed_pipeline.aev) |
 | Reduction and native kernel interop | [`hybrid.aev`](hybrid.aev) |
 | SQLite persistent file | [`database.aev`](database.aev) |
 | SQLite transactions | [`transactions.aev`](transactions.aev) |

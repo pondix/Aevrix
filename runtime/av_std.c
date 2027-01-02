@@ -28,7 +28,7 @@
 #define AV_DIR(m) S_ISDIR(m)
 #endif
 /* All returned text is managed, including zero-length results. */
-static char *text_n(const char *s,size_t n){if(n==SIZE_MAX)av_fail("string too large");char *r=av_alloc(n+1);memcpy(r,s,n);return r;}
+static char *text_n(const char *s,size_t n){if(n==SIZE_MAX)av_fail("string too large");char *r=av_text_overwrite(n);memcpy(r,s,n);return r;}
 static bool space_ascii(unsigned char c){return c==' '||c=='\t'||c=='\r'||c=='\n'||c=='\v'||c=='\f';}
 bool av_str_contains(const char *s,const char *q){return strstr(s,q)!=NULL;}
 bool av_str_starts(const char *s,const char *q){return strncmp(s,q,strlen(q))==0;}
@@ -38,12 +38,24 @@ const char *av_str_slice(const char *s,uint64_t p,uint64_t n){size_t len=strlen(
 const char *av_str_lower(const char *s){char *r=av_copy(s);for(char *p=r;*p;p++)if(*p>='A'&&*p<='Z')*p=(char)(*p+'a'-'A');return r;}
 const char *av_str_upper(const char *s){char *r=av_copy(s);for(char *p=r;*p;p++)if(*p>='a'&&*p<='z')*p=(char)(*p+'A'-'a');return r;}
 const char *av_str_trim(const char *s){size_t n=strlen(s);while(n&&space_ascii((unsigned char)*s)){s++;n--;}while(n&&space_ascii((unsigned char)s[n-1]))n--;return text_n(s,n);}
-const char *av_str_repeat(const char *s,uint64_t count){size_t n=strlen(s);if(!n||!count)return av_copy("");if(count>(SIZE_MAX-1)/n)av_fail("string repeat overflow");size_t len=n*(size_t)count;char *r=av_alloc(len+1);for(size_t i=0;i<len;i+=n)memcpy(r+i,s,n);return r;}
+const char *av_str_repeat(const char *s,uint64_t count){
+    size_t n=strlen(s);if(!n||!count)return av_copy("");
+    if(count>(SIZE_MAX-1)/n)av_fail("string repeat overflow");
+    size_t len=n*(size_t)count;char *r=av_text_overwrite(len);
+    memcpy(r,s,n);
+    // Duplicate the initialized prefix with non-overlapping copies. The
+    // total bytes written are unchanged, but copy-call count is logarithmic.
+    for(size_t filled=n;filled<len;){
+        size_t step=len-filled;if(step>filled)step=filled;
+        memcpy(r+filled,r,step);filled+=step;
+    }
+    return r;
+}
 const char *av_str_replace(const char *s,const char *q,const char *with){
     size_t n=strlen(s),a=strlen(q),b=strlen(with),count=0;if(!a)av_fail("empty replacement pattern");const char *p=s,*x;
     while((x=strstr(p,q))){count++;p=x+a;}
     if(b>a&&count>(SIZE_MAX-n-1)/(b-a))av_fail("replacement too large");
-    size_t len=b>=a?n+count*(b-a):n-count*(a-b);char *r=av_alloc(len+1),*dst=r;p=s;
+    size_t len=b>=a?n+count*(b-a):n-count*(a-b);char *r=av_text_overwrite(len),*dst=r;p=s;
     while((x=strstr(p,q))){size_t k=(size_t)(x-p);memcpy(dst,p,k);dst+=k;memcpy(dst,with,b);dst+=b;p=x+a;}memcpy(dst,p,strlen(p));return r;
 }
 int64_t av_parse_i64(const char *s){bool neg=*s=='-';if(neg||*s=='+')s++;if(!*s)av_fail("invalid i64");uint64_t n=av_parse_u64(s),lim=neg?UINT64_C(9223372036854775808):INT64_MAX;if(n>lim)av_fail("signed conversion overflow");if(neg&&n==lim)return INT64_MIN;return neg?-(int64_t)n:(int64_t)n;}
@@ -111,7 +123,43 @@ AV_DEFINE_SORT(uint64_t,u64)
 AV_DEFINE_SORT(double,f64)
 #undef AV_DEFINE_SORT
 static unsigned av_sort_depth(size_t n){unsigned depth=0;for(;n>1;n>>=1)depth+=2;return depth;}
-void av_sort_u64(av_u64s a){av_intro_u64(a.data,a.len,av_sort_depth(a.len));}
+/* MSD radix partitioning with cycle-leader permutation: no heap buffer,
+ * no extra managed allocation, at most eight byte levels. Below the
+ * crossover, typed introsort is faster than initializing 256 buckets.
+ * Skip common high bytes and detect monotonic spans before partitioning. */
+#define AV_RADIX_CUTOFF 1024u
+static void av_radix_u64(uint64_t *a,size_t n){
+    if(n<AV_RADIX_CUTOFF){av_intro_u64(a,n,av_sort_depth(n));return;}
+    uint64_t first=a[0],prev=first,diff=0;
+    bool ascending=true,descending=true;
+    for(size_t i=1;i<n;++i){
+        uint64_t v=a[i];diff|=v^first;
+        ascending&=prev<=v;descending&=prev>=v;prev=v;
+    }
+    if(ascending)return;
+    if(descending){for(size_t i=0;i<n/2;++i)av_swap_u64(a+i,a+n-1-i);return;}
+    /* Nonascending implies a nonzero difference. */
+    unsigned shift=(63u-(unsigned)__builtin_clzll(diff))&~7u;
+    size_t count[256]={0},next[256],end[256];
+    for(size_t i=0;i<n;++i)++count[(a[i]>>shift)&255u];
+    size_t offset=0;
+    for(unsigned b=0;b<256;++b){next[b]=offset;offset+=count[b];end[b]=offset;}
+    for(unsigned b=0;b<256;++b){
+        while(next[b]<end[b]){
+            uint64_t v=a[next[b]];unsigned dst=(unsigned)((v>>shift)&255u);
+            if(dst==b){++next[b];continue;}
+            /* Each misplaced key occupies the next unfilled slot in its
+             * own bucket. Its bucket cannot be full while this key lies
+             * outside it, by the original histogram. */
+            size_t j=next[dst]++;
+            a[next[b]]=a[j];a[j]=v;
+        }
+    }
+    if(!shift)return;
+    for(unsigned b=0;b<256;++b)if(count[b]>1)av_radix_u64(a+end[b]-count[b],count[b]);
+}
+#undef AV_RADIX_CUTOFF
+void av_sort_u64(av_u64s a){av_radix_u64(a.data,a.len);}
 void av_sort_f64(av_f64s a){for(size_t i=0;i<a.len;i++)if(!av_finite(a.data[i]))av_fail("sort requires finite values");av_intro_f64(a.data,a.len,av_sort_depth(a.len));}
 uint64_t av_sum_u64(av_u64s a){uint64_t n=0;for(size_t i=0;i<a.len;i++)n+=a.data[i];return n;}
 double av_sum_f64(av_f64s a){double n=0;for(size_t i=0;i<a.len;i++)n+=a.data[i];return n;}

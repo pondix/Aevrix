@@ -107,6 +107,12 @@ static void *av_alloc_impl(size_t size,bool zero_payload) {
     return b+1;
 }
 void *av_alloc(size_t size){return av_alloc_impl(size,true);}
+/* Internal text producers overwrite exactly length bytes before publication.
+ * Custom allocator blocks still receive the original complete zero fill. */
+char *av_text_overwrite(size_t length){
+    if(length==SIZE_MAX)av_fail("string too large");
+    char *p=av_alloc_impl(length+1,false);p[length]=0;return p;
+}
 char *av_copy(const char *s) {
     size_t n=strlen(s); if (n==SIZE_MAX) av_fail("string too large");
     char *p=av_alloc_impl(n+1,false); memcpy(p,s,n+1); return p;
@@ -169,7 +175,7 @@ const char *av_read_file(const char *p) {
     if (fseek(f,0,SEEK_END)) { fclose(f); av_fail("cannot seek file"); }
     long n=ftell(f);
     if (n<0 || (uintmax_t)n>SIZE_MAX-1 || fseek(f,0,SEEK_SET)) { fclose(f); av_fail("cannot size file"); }
-    char *s=av_alloc((size_t)n+1);
+    char *s=av_text_overwrite((size_t)n);
     size_t got=fread(s,1,(size_t)n,f); int bad=ferror(f); fclose(f);
     if (bad || got!=(size_t)n || memchr(s,0,got)) av_fail("failed to read text file or embedded NUL");
     return s;
@@ -200,7 +206,7 @@ av_f64s av_array_f64_overwrite(uint64_t n) {
 }
 const char *av_read_stdin(uint64_t max) {
     if (max>SIZE_MAX-1 || max>16777216) av_fail("stdin limit exceeds 16 MiB");
-    char *buf=av_alloc((size_t)max+1); size_t n=fread(buf,1,(size_t)max,stdin);
+    char *buf=av_text_overwrite((size_t)max); size_t n=fread(buf,1,(size_t)max,stdin);
     if(ferror(stdin)||memchr(buf,0,n)) av_fail("stdin read failed or contains NUL");
     if(n==(size_t)max && fgetc(stdin)!=EOF) av_fail("stdin exceeds requested limit");
     if(ferror(stdin)) av_fail("stdin read failed"); return buf;

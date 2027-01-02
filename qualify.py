@@ -133,7 +133,7 @@ def main():
         with tempfile.TemporaryDirectory() as d:
             directory=Path(d)
             exe=directory/('sanitize.exe' if sys.platform=='win32' else 'sanitize')
-            build=run([*compiler,'build','tests/sanitize.aev','-o',str(exe),'--sanitize','--kernels','examples/maps.aev','--threads','6'],timeout=120)
+            build=run([*compiler,'build','tests/sanitize.aev','-o',str(exe),'--sanitize','--kernels','examples/maps.aev','--kernels','examples/composed_kernels.aev','--threads','6'],timeout=120)
             sanlog=build.stdout+build.stderr
             if build.returncode==0:
                 env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0:abort_on_error=1','UBSAN_OPTIONS':'halt_on_error=1'}

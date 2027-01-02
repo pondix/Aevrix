@@ -56,6 +56,27 @@ fn main() -> void {
         let mapped=mix(a,a)
         assert(len(mapped)==n && sum(mapped)==0)
     }
+    if true {
+        let n=8193
+        let a=array_u64(n)
+        var state=817
+        for i in 0..len(a) {
+            state=state*6364136223846793005+1
+            a[i]=state
+        }
+        let total=sum(a)
+        let live=memory_live()
+        sort(a)
+        assert(sum(a)==total && memory_live()==live)
+        for i in 1..len(a) { assert(a[i]>=a[i-1]) }
+        let q=array_u64(n)
+        fill_u64(q,3)
+        let r=array_u64(n)
+        fill_u64(r,7)
+        assert(region_revenue(a,q,r,7)==total*3)
+        let values=region_values(a,q,r,7)
+        assert(sum(values)==total*3)
+    }
     if (true) {
         let db = sqlite_open(":memory:");
         let create = sqlite_exec0(db, "CREATE TABLE t(v TEXT)");
@@ -71,6 +92,8 @@ fn main() -> void {
         print(sqlite_scalar0(db, "SELECT COUNT(*) FROM t"));
     }
     if (true) {
+        let repeated=str_repeat("a-b",4097)
+        assert(len(repeated)==12291 && str_replace(repeated,"a-b","")=="")
         let s = str_replace("a-b-a","a","xyz");
         let j = json_quote(s);
         let back = json_string(j);

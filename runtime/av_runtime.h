@@ -25,6 +25,8 @@ typedef void *(*av_allocate_fn)(size_t bytes,void *context);
 typedef void (*av_deallocate_fn)(void *memory,void *context);
 bool av_configure_allocator(av_allocate_fn allocate,av_deallocate_fn deallocate,void *context);
 void *av_alloc(size_t size);
+/* Internal runtime helper: overwrite all length bytes before publication. */
+char *av_text_overwrite(size_t length);
 av_block *av_owner(const void *p);
 void av_hold(av_block *p);
 void av_drop(av_block *p);

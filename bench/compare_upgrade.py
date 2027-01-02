@@ -35,6 +35,19 @@ fn main()->void {
  for(i in range(n)){var item=make(i);item.text=to_str(i+1);acc+=item.value+len(item.text);}
  let elapsed=monotonic_ns()-start;print(acc);print(elapsed);
 }''',
+'indexed_scan': '''fn main()->void{
+ let n=parse_u64(arg(1));let a=array_u64(n);var state=1234567;
+ for i in 0..len(a) {state=state*6364136223846793005+1;a[i]=state}
+ var checksum=0;let start=monotonic_ns()
+ for i in 0..len(a) {a[i]=(a[i]^(a[i]>>17))*3;checksum+=a[i]}
+ let elapsed=monotonic_ns()-start;print(checksum);print(elapsed);
+}''',
+'repeated_text': '''fn main()->void{
+ let n=parse_u64(arg(1));let start=monotonic_ns();
+ let text=str_repeat("Aevrix!",n);let elapsed=monotonic_ns()-start;
+ assert(len(text)==7*n && str_replace(text,"Aevrix!","")=="");
+ print(len(text));print(elapsed);
+}''',
 'u64_sort': '''fn main()->void{
  let n=parse_u64(arg(1));let a=array_u64(n);var state=1234567;
  for(i in range(0,n)){state=state*6364136223846793005+1;a[i]=state;}

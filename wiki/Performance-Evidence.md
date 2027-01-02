@@ -20,7 +20,7 @@ This record identifies tested commits, not the current branch by assumption. A p
 | Live additional connectors | Pass |
 | Docker / live AI | Pass |
 
-The Linux job also verified 192 manifest files and six C-comparison workloads. The tutorial suite compiles 34 examples, executes 22 local examples, and compile-checks 12 examples requiring external services. The live integration jobs exercise separately configured connector and model fixtures. The exact artifacts and logs in the linked workflow are authoritative. Documentation-only commits still receive their own qualification run; previous receipts must not be relabeled as the new source's receipts.
+The Linux job also verified 192 manifest files and six C-comparison workloads. That run compiled 34 examples, executed 22 locally, and compile-checked 12 requiring external services. The live integration jobs exercise separately configured connector and model fixtures. The exact artifacts and logs in the linked workflow are authoritative. Documentation-only commits still receive their own qualification run; previous receipts must not be relabeled as the new source's receipts.
 
 ## Apple Silicon: current matched kernel comparison
 
@@ -48,6 +48,41 @@ All six workloads passed output verification. Results are mixed: several are nea
 
 These are **previous-Aevrix comparisons**, not speedups versus C. In the separate 400,000-row, eight-worker-cap test, integer mixing improved 1.184× (21 paired rounds; Q1–Q3 1.050–1.353). In the 2-million-row default four-worker comparison, moments improved 1.150× (Q1–Q3 1.044–1.204), while integer mixing measured 0.933× (0.742–1.406). The follow-up retained the fixed path for standard four-worker builds. Do not multiply the ratios from different runs: runner load and baseline measurements differ.
 
+## Composable kernel and runtime revision: local Linux x86-64 evidence
+
+These measurements use the **same Linux x86-64 host**, not Apple Silicon. The preserved baseline native compiler is from source commit [d4f2121](https://github.com/pondix/Aevrix/commit/d4f212177dffb299b9544be3f18399bdc5e018cc), binary SHA-256 `ac74bf282e23dd339e1d244e02c06634e959ec887a5be92bac3127028a8783a2`. The optimized native compiler SHA-256 is `68930342b0e826bf5658206198a9d23b7e6a5097b8d6566d5a114717c1850850`. The qualification core/documentation digest before this results-only documentation update was `954051c1f1aef29b73db067d039a66d1eeaa8ef51a66c86c1ffc9f0f6dc1b625`.
+
+### Composed data pipeline (500,000 rows, 12 iterations, 11 randomized rounds, LLVM, four-worker cap)
+
+| Path | Median elapsed ms | Peak managed bytes |
+| --- | ---: | ---: |
+| Previous compiler, materialized stages | 50.322329 | 20,000,400 |
+| Optimized compiler, materialized stages | 45.376638 | 20,000,400 |
+| Optimized compiler, composed reduction | 2.561222 | 12,000,240 |
+
+The paired median improvement over the **current materialized** path was 16.609× (Q1–Q3 14.866–19.318), with 40% less managed peak memory. Paired improvement over the preceding compiler's materialized path was 18.423×. All timed checksums matched the independently computed result. This comparison measures a new composition technique against materializing intermediates, not against hand-fused C, and is not a universal language speedup.
+
+[Raw composition measurements](https://github.com/pondix/Aevrix/blob/main/bench/composition-linux-x86_64.json).
+
+### General application and build comparisons (11 rounds, ratio of medians)
+
+| Workload | Before ms | After ms | Speedup |
+| --- | ---: | ---: | ---: |
+| Unsigned arithmetic | 2.859423 | 3.011654 | 0.949× |
+| Function calls | 1.768393 | 1.858329 | 0.952× |
+| Bit operations | 2.242911 | 2.361229 | 0.950× |
+| Owned return | 14.676237 | 16.690782 | 0.879× |
+| Owned record | 120.817357 | 126.765505 | 0.953× |
+| Indexed array scan | 0.228075 | 0.250638 | 0.910× |
+| Repeated text | 5.501086 | 2.309461 | 2.382× |
+| Unsigned sorting | 46.654869 | 17.226216 | 2.708× |
+| Hello build | 207.699888 | 230.155550 | 0.902× |
+| Numeric build | 558.843425 | 595.655529 | 0.938× |
+
+Sorting used 700,000 unsigned values, other application cases used one million iterations or elements. The strongest improvements are in sorting and repeated text; several small arithmetic, ownership, indexing and build cases measured lower. Do not claim universal acceleration or a consistent improvement from bounds-check elimination based on these timings. [Raw application timings](https://github.com/pondix/Aevrix/blob/main/bench/optimizations-linux-x86_64.json).
+
+The six portable direct-LLVM C comparisons completed with verified outputs in 21 rounds. See [raw kernel timings](https://github.com/pondix/Aevrix/blob/main/bench/optimization-kernels-linux-x86_64.json) for variant-level samples and spreads. Local validation ran 228 tests with no skipped cases; documentation, ASan/UBSan and six C-comparison workloads passed. Required LeakSanitizer could not run in this traced execution environment (its probe explicitly reported ptrace incompatibility), so the strict local qualification status was **failed**, not an official release receipt. The source and native-target CI must be qualified independently; documentation-only evidence updates change the overall source digest.
+
 ## Reproduce on your machine
 
 From the existing source checkout, preserve its working, trusted host compiler *before* updating. Then rebuild the updated source:
@@ -62,6 +97,10 @@ python3 bench/run.py --backend llvm --portable --rows 400000 --workers 8 \
   --rounds 21 --before-compiler "$OLD/aevc-before" --before-backend llvm --json build/paired-workers.json
 python3 bench/compare_allocations.py --before "$OLD/aevc-before" --after bin/aevc \
   --rows 8192 --iterations 5000 --rounds 11 --json build/paired-allocations.json
+python3 bench/compare_fusion.py --before "$OLD/aevc-before" --after bin/aevc \
+  --json build/paired-composition.json
+python3 bench/compare_upgrade.py --before "$OLD/aevc-before" --after bin/aevc \
+  --iterations 1000000 --sort-rows 700000 --rounds 11 --json build/paired-optimizations.json
 ```
 
 Keep the preserved compiler until finished comparing; on Windows use a corresponding `.exe` path. Run regular qualification with `--portable-benchmark` to match the ARM64 workflow configuration. Repeat performance tests on a quiet machine with the same power/thermal configuration. Review `build/qualification-benchmarks.json`, including paired sample distributions and correctness outcomes. Do not compare measurements across different CPUs, input sizes, compiler flags, or worker policies as if they were paired.

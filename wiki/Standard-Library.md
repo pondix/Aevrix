@@ -100,7 +100,9 @@ Integer conversions reject overflow. Float-to-integer truncates toward zero afte
 
 ### Arrays and numerical algorithms
 
-Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Sorting uses typed introsort with bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
+A half-open range such as `for i in 0..len(values)` (or `range(len(values))`) over an immutable array descriptor proves that the direct `values[i]` index is valid. Both reads and writes can lower to direct access inside that specific loop; the same array's elements remain mutable. Mutable descriptors, different arrays, computed indices such as `i+1`, and arbitrary indices retain their normal runtime checks.
+
+Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Unsigned sorting uses allocation-free MSD radix partitioning for arrays of at least 1,024 elements and typed introsort for smaller spans; f64 uses typed introsort. Introsort has bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
 
 
 | Signature                           | Purpose                           |

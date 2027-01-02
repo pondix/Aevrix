@@ -3,7 +3,7 @@
 namespace av {
 struct Value{S ty,cn;};
 using Values=std::vector<Value>;
-struct Expr{S ty,cn;Lines pre;Values owned;};
+struct Expr{S ty,cn;Lines pre;Values owned;S length_of;};
 struct Param{S name,ty;bool vec=false;};
 struct Fn{S name,result;bool task=false;std::vector<Param> args;Lines body;
     S signature(const std::map<S,S>& ct=types)const{Lines p;for(auto& x:args)p.push_back(ct.at(x.ty)+" v_"+x.name);return ct.at(result)+" avg_"+name+"("+(p.empty()?"void":join(p,", "))+")";}
@@ -16,6 +16,7 @@ struct Record{std::vector<Param> fields;size_t weight=0;bool owned=false,builtin
 struct Var{S ty,cn;bool mutable_=false;};
 struct General : ParserBase{
     std::map<S,Fn> funcs;Lines order;std::set<S> runtime_units={"av_runtime"};std::map<S,Signature> externs;std::map<S,Var> vars;
+    std::set<std::pair<S,S>> proven_indices;
     std::map<S,S> ctypes=types;std::map<S,Record> records;Lines record_order;
     bool in_task=false;
     S result="void";size_t seq=0,generated=0;std::vector<Values> scopes;std::vector<size_t> loops;
@@ -27,6 +28,11 @@ struct General : ParserBase{
         records["TaskResultF64"]={{{"ok","bool"},{"value","f64"}},2,false,true};
         records["TaskResultBOOL"]={{{"ok","bool"},{"value","bool"}},2,false,true};
     }
+    bool immutable_array(const S& cn)const{
+        for(const auto& [name,v]:vars)if(v.cn==cn&&!v.mutable_&&is(v.ty,{"u64s","f64s"}))return true;
+        return false;
+    }
+    bool index_proven(const S& array,const S& ix)const{return proven_indices.count({ix,array})>0;}
     bool dictionary(const S& ty)const{return is(ty,{"dict_u64","dict_i64","dict_f64","dict_bool","dict_str"});}
     bool owns(const S& ty)const{return managed(ty)||(records.count(ty)&&records.at(ty).owned);}
     S ctype(const S& ty)const{return ctypes.at(ty);}
@@ -159,9 +165,15 @@ struct General : ParserBase{
                 }
             }
             if(paren)expect(")");if(s.ty!="u64"||e.ty!="u64"||(stepped&&step.ty!="u64"))fail("range bounds and step must be u64");if(vars.count(n))fail("duplicate variable "+n);
-            auto lo=scalar(std::move(s)),hi=scalar(std::move(e));S cn=fresh(),inc="++"+cn;append(lo.second,hi.second);
+            S bounded=e.length_of;auto lo=scalar(std::move(s)),hi=scalar(std::move(e));S cn=fresh(),inc="++"+cn;append(lo.second,hi.second);
             if(stepped){auto st=scalar(std::move(step));append(lo.second,st.second);lo.second.push_back("if ("+st.first+" == 0) av_fail(\"range step must be positive\");");inc=cn+" = ("+hi.first+" - "+cn+" <= "+st.first+") ? "+hi.first+" : "+cn+" + "+st.first;}
-            vars[n]={"u64",cn,false};loops.push_back(scopes.size());auto b=block();loops.pop_back();vars.erase(n);
+            vars[n]={"u64",cn,false};loops.push_back(scopes.size());
+            // The immutable descriptor lives throughout the body. Every
+            // iteration satisfies index < the captured upper length; its
+            // descriptor and the induction variable cannot be reassigned.
+            if(!bounded.empty())proven_indices.emplace(cn,bounded);
+            auto b=block();if(!bounded.empty())proven_indices.erase({cn,bounded});
+            loops.pop_back();vars.erase(n);
             lo.second.push_back("for (uint64_t "+cn+"="+lo.first+"; "+cn+"<"+hi.first+"; "+inc+") {");append(lo.second,indent(b.first));lo.second.push_back("}");return {std::move(lo.second),false};
         }
         if(is(t().v,{"break","continue"})){S v=take().v;end_statement();if(loops.empty())fail(v+" outside loop");return {plus(release(live(loops.back())),{v+";"}),true};}
@@ -185,10 +197,10 @@ struct General : ParserBase{
                 append(key.pre,e.pre);key.pre.push_back("av_dict_put_"+ty+"("+v.cn+", "+k+".data, "+e.cn+(ty=="str"?".data":"")+");");append(key.pre,release(e.owned));key.pre.push_back("av_release_str("+k+");");return {std::move(key.pre),false};
             }
             if(!is(v.ty,{"u64s","f64s"}))fail("indexing requires an array or dictionary");expect("[");auto ix=expr();expect("]");S op=take().v;if(!assignment_op(op))fail("expected array assignment");if(ix.ty!="u64")fail("array index must be u64");S ty=v.ty.substr(0,v.ty.size()-1);
-            auto index=scalar(std::move(ix));Expr e;
+            bool proven=ix.pre.empty()&&index_proven(v.cn,ix.cn);auto index=scalar(std::move(ix));Expr e;
             if(op=="=")e=expr();
-            else {auto old=temp(ty,"av_get_"+ty+"("+v.cn+", "+index.first+")");e=binary(std::move(old),op.substr(0,1),expr());}
-            end_statement();if(e.ty!=ty)fail("array element type mismatch");append(index.second,e.pre);index.second.push_back("av_set_"+ty+"("+v.cn+", "+index.first+", "+e.cn+");");append(index.second,release(e.owned));return {std::move(index.second),false};
+            else {auto old=temp(ty,proven?v.cn+".data["+index.first+"]":"av_get_"+ty+"("+v.cn+", "+index.first+")");e=binary(std::move(old),op.substr(0,1),expr());}
+            end_statement();if(e.ty!=ty)fail("array element type mismatch");append(index.second,e.pre);index.second.push_back(proven?v.cn+".data["+index.first+"] = "+e.cn+";":"av_set_"+ty+"("+v.cn+", "+index.first+", "+e.cn+");");append(index.second,release(e.owned));return {std::move(index.second),false};
         }
         if(vars.count(t().v)&&assignment_op(ts.at(i+1).v)){
             Var v=vars.at(take().v);S op=take().v;if(!v.mutable_)fail("assignment requires a mutable variable");auto e=expr();if(op!="=")e=binary({v.ty,v.cn,{},{}},op.substr(0,1),std::move(e));end_statement();if(v.ty!=e.ty)fail("assignment requires matching type");
@@ -249,7 +261,7 @@ struct General : ParserBase{
             std::vector<Expr> elements;S ty;
             while(true){auto e=expr();if(ty.empty())ty=e.ty;require(is(ty,{"u64","f64"})&&e.ty==ty,location(t())+"array literal elements must have one numeric type");elements.push_back(std::move(e));if(accept("]"))break;expect(",");if(accept("]"))break;}
             a=temp(ty+"s","av_array_"+ty+"_overwrite(UINT64_C("+num(elements.size())+"))");
-            for(size_t n=0;n<elements.size();++n){auto& e=elements[n];append(a.pre,e.pre);a.pre.push_back("av_set_"+ty+"("+a.cn+", UINT64_C("+num(n)+"), "+e.cn+");");append(a.pre,release(e.owned));}
+            for(size_t n=0;n<elements.size();++n){auto& e=elements[n];append(a.pre,e.pre);a.pre.push_back(a.cn+".data["+num(n)+"] = "+e.cn+";");append(a.pre,release(e.owned));}
             require(a.pre.size()<MAX_TOKENS,"array literal exceeds statement limit");
         }
         else if(v=="-"&&t().v=="9223372036854775808i64"){take();a={"i64","INT64_MIN",{}, {}};}
@@ -294,6 +306,8 @@ struct General : ParserBase{
             if(actual!=f.args)fail(v+" expects ("+join(f.args,", ")+")");S code=f.cn+"("+join(values,", ")+")";
             if(raw&&f.result=="str")code=(is(v,{"arg","env"})?"av_borrow(":"av_take_str(")+code+")";
             a=temp(f.result,code,std::move(pre),std::move(owned));
+            if(is(f.cn,{"av_size_u64","av_size_f64"})&&args.size()==1&&args[0].pre.empty()&&immutable_array(args[0].cn))
+                a.length_of=args[0].cn;
             }
         }else throw Error(location(token)+"unknown expression "+v);
         while(t().v=="["||t().v=="."){
@@ -314,7 +328,7 @@ struct General : ParserBase{
                 if(ix.ty!="str")fail("dictionary key must be str");runtime_units.insert("av_dict");S ty=a.ty.substr(5),code="av_dict_get_"+ty+"("+a.cn+", "+ix.cn+".data)";if(ty=="str")code="av_take_str("+code+")";
                 a=temp(ty,code,plus(std::move(a.pre),ix.pre),combine(std::move(a.owned),ix.owned));continue;
             }
-            if(!is(a.ty,{"u64s","f64s"})||ix.ty!="u64")fail("numeric array and u64 index required");S ty=a.ty.substr(0,a.ty.size()-1);a=temp(ty,"av_get_"+ty+"("+a.cn+", "+ix.cn+")",plus(std::move(a.pre),ix.pre),combine(std::move(a.owned),ix.owned));}
+            if(!is(a.ty,{"u64s","f64s"})||ix.ty!="u64")fail("numeric array and u64 index required");S ty=a.ty.substr(0,a.ty.size()-1);S code=ix.pre.empty()&&index_proven(a.cn,ix.cn)?a.cn+".data["+ix.cn+"]":"av_get_"+ty+"("+a.cn+", "+ix.cn+")";a=temp(ty,code,plus(std::move(a.pre),ix.pre),combine(std::move(a.owned),ix.owned));}
         while(precedence(t().v)>=min){
             S op=take().v;auto b=expr(precedence(op)+1);a=binary(std::move(a),op,std::move(b));
         }return a;
@@ -330,7 +344,7 @@ struct General : ParserBase{
         }
         i=0;require(!funcs.empty(),"expected a function");while(t().v!="<eof>"){
             if(t().v=="struct"){expect("struct");take();skip_body();continue;}
-            auto f=signature();result=f.result;in_task=f.task;vars.clear();scopes.clear();loops.clear();for(auto& p:f.args)vars[p.name]={p.ty,"v_"+p.name,false};auto b=block();if(result!="void"&&!b.second)fail("function "+f.name+" may finish without returning");
+            auto f=signature();result=f.result;in_task=f.task;vars.clear();scopes.clear();loops.clear();proven_indices.clear();for(auto& p:f.args)vars[p.name]={p.ty,"v_"+p.name,false};auto b=block();if(result!="void"&&!b.second)fail("function "+f.name+" may finish without returning");
             f.body={"av_fast_enter();"};append(f.body,b.first);if(!b.second)f.body.push_back("av_fast_leave();");funcs.at(f.name).body=std::move(f.body);
         }
         Lines l={"/* Generated Aevrix C11. Runtime must be included. */","#include \"av_runtime.h\"",wrappers};

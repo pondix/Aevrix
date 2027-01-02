@@ -1,5 +1,13 @@
 # Aevrix change log
 
+## Composable kernels and runtime performance
+
+- Inline earlier vector-returning kernel expressions into later maps and reductions on both C and LLVM paths; validate shape, types and bounded graph expansion.
+- Elide array-index checks only for the induction variable of a range bounded by the same immutable array's length, and for exact literal initialization. Keep all other checks.
+- Sort large unsigned arrays with an allocation-free in-place MSD radix partition; retain introsort for small arrays and finite f64.
+- Avoid duplicate zeroing for fully overwritten managed text and build repeated strings through logarithmic copy operations.
+- Add composition, safe indexing and large-sort regressions, sanitizer coverage, tutorial and same-round paired pipeline/managed-memory measurements.
+
 ## Adaptive compute and allocation improvements
 
 - Treat runtime worker counts as caps: preserve the prior conservative dispatch floor for 1–4 workers while allowing higher caps to use fewer workers on medium-size maps, relaxed f64 and compound integer reductions; inexpensive unsigned reductions keep the full-cap threshold. The existing fixed scheduler is retained for caps up to four. For higher caps the Linux pool grows on demand, skips inactive workers and retains synchronous lifetime guarantees.

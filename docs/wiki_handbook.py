@@ -378,7 +378,7 @@ A successful local run verifies your actual host and configured checks. It is no
 | --- | --- |
 | `python3 verify.py` | Check the packaged source manifest |
 | `sh smoke.sh` / `smoke.cmd` | Quick native installation and execution check |
-| `python3 examples/check_examples.py` | Compile all 34 tutorials and check 22 local execution outputs |
+| `python3 examples/check_examples.py` | Compile all 35 tutorials and check 23 local execution outputs |
 | `python3 qualify.py` | Full local regression, documentation, sanitizers where available, and C comparison benchmarks |
 | `python3 qualify.py --jobs 1 --verbose` | Sequential debugging with full test logs |
 | `python3 qualify.py --before-compiler /path/to/old/aevc --benchmark-rounds 21` | Same-host old/new compiler comparison |
@@ -470,7 +470,7 @@ Use [GitHub issues](https://github.com/pondix/Aevrix/issues) for reproducible bu
         rows += [f'\n### {label}\n\n[Open full tutorial page]({page})\n\n| Tutorial | Source | Environment |\n| --- | --- | --- |']
         for t in tutorials:
             rows.append(f'| {t["title"]} | [`{t["source"]}`]({GITHUB}/blob/main/{t["source"]}) | '+('External service' if t['service'] else 'Local')+' |')
-    pages['Examples-Index'] = chapter('Runnable tutorial catalog','''The catalog has 34 tutorials. Every tutorial page contains real Aevrix source, platform-specific commands, prerequisites and expected outputs. The automatic checker compiles all 34 and runs 22 local examples. The 12 external-service examples require their own authorized endpoints, clients and credentials.
+    pages['Examples-Index'] = chapter('Runnable tutorial catalog','''The catalog has 35 tutorials. Every tutorial page contains real Aevrix source, platform-specific commands, prerequisites and expected outputs. The automatic checker compiles all 35 and runs 23 local examples. The 12 external-service examples require their own authorized endpoints, clients and credentials.
 
 '''+'\n'.join(rows)+'\n\n```sh\npython3 examples/check_examples.py\n```','[Quickstart](Quickstart) · [Release qualification](Release-Qualification)', 'EXAMPLES.md')
     pages['_Sidebar'] = '## Aevrix documentation\n\n'+'\n'.join(f'**{name}**\n\n'+'\n'.join(f'- [{label}]({page})' for page,label in group)+'\n' for name,group in GROUPS)

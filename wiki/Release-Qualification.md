@@ -12,7 +12,7 @@ A successful local run verifies your actual host and configured checks. It is no
 | --- | --- |
 | `python3 verify.py` | Check the packaged source manifest |
 | `sh smoke.sh` / `smoke.cmd` | Quick native installation and execution check |
-| `python3 examples/check_examples.py` | Compile all 34 tutorials and check 22 local execution outputs |
+| `python3 examples/check_examples.py` | Compile all 35 tutorials and check 23 local execution outputs |
 | `python3 qualify.py` | Full local regression, documentation, sanitizers where available, and C comparison benchmarks |
 | `python3 qualify.py --jobs 1 --verbose` | Sequential debugging with full test logs |
 | `python3 qualify.py --before-compiler /path/to/old/aevc --benchmark-rounds 21` | Same-host old/new compiler comparison |

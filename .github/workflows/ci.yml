@@ -55,6 +55,8 @@ jobs:
             else
               python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --before-compiler "$OLD/bin/aevc" --benchmark-rounds 21 --report build/qualification.json
               python bench/compare_allocations.py --before "$OLD/bin/aevc" --after bin/aevc --json build/qualification-allocations.json
+              python bench/compare_fusion.py --before "$OLD/bin/aevc" --after bin/aevc --json build/qualification-composition.json
+              python bench/compare_upgrade.py --before "$OLD/bin/aevc" --after bin/aevc --iterations 1000000 --sort-rows 700000 --rounds 11 --json build/qualification-optimizations.json
               python bench/run.py --backend llvm --portable --rows 400000 --workers 8 --rounds 21 --before-compiler "$OLD/bin/aevc" --before-backend llvm --quiet --json build/qualification-adaptive-workers.json
               python -c 'import json; d=json.load(open("build/qualification-adaptive-workers.json")); print("Paired adaptive worker results:", {k: v["matched_previous"] for k,v in d["results"].items()})'
             fi

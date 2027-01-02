@@ -12,6 +12,8 @@ The preceding tested source revision [378c86c](https://github.com/pondix/Aevrix/
 
 Those results apply to the tested commit, not automatically to subsequent changes. Check the [current source's workflow runs](https://github.com/pondix/Aevrix/actions) for fresh qualification evidence. The promotion job did not run in #18; green native qualification is not formal GA approval. See [measured performance and qualification evidence](docs/QUALIFICATION-EVIDENCE.md) for paired benchmarks, reproducible commands and scope.
 
+The composable-kernel and runtime revision was also tested locally on Linux x86-64: 228 regression tests with zero skips, documentation, ASan/UBSan and all six C comparisons passed. Required LeakSanitizer could not run in that execution environment due to a ptrace restriction, so the strict local qualification result was failed. See the [compiler-specific evidence and raw measurements](docs/QUALIFICATION-EVIDENCE.md#composable-kernel-and-runtime-revision-local-linux-x86-64-evidence). Fresh CI is required; the earlier qualification run is not proof for this revision.
+
 ## Current implementation
 
 The native C++17 frontend supports compact typed application syntax, value records and classes, explicit generic specialization, checked result propagation, managed arrays and strings, bounded scalar tasks, offline packages, and local or authenticated SSH compute workers. Native C11 lowering covers general programs, with optional direct LLVM array kernels. Explicit build optimization, parallel compilation controls and timing diagnostics are available on both paths.

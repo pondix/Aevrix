@@ -28,6 +28,7 @@ GROUPS = [
         tutorial('json','Parse structured JSON',T+'json.aev','Validate JSON, extract a string and convert an array to typed floating-point values.','Aevrix\n9'),
         tutorial('files','File input and output',T+'files.aev','Writes then appends to the specified disposable file. The file is overwritten; use the build directory, not an existing data file.','Aevrix rocks!\n13',args='build/example-note.txt',check_args=['example-note.txt']),
         tutorial('pipeline','Map across arrays with fused kernels',E+'array_pipeline.aev','Attach the kernel module using --kernels. The map performs XOR and multiplication on each pair of elements. Both source files are required.','21\n12',kernels=E+'maps.aev'),
+        tutorial('composed','Compose reusable maps into one traversal',E+'composed_pipeline.aev','Attach the kernel module. Earlier map declarations are inlined into the final map or reduction, avoiding intermediate arrays; proven length-based indices stay in range. Both source files are required.','110\n0\n20\n0\n200',kernels=E+'composed_kernels.aev'),
         tutorial('aggregate','Reduction and native kernel interop',E+'hybrid.aev','Call the moments kernel from a general program. For [1,2,3,4], sum + sum of squares is 40. Both source files are required.','40',kernels=E+'analytics.aev'),
     ]),
     ('database-examples','Databases and SQL','Database-Examples',[

@@ -45,6 +45,16 @@ Use `aevc build examples/analytics.aev --backend llvm -o build/analytics.so --re
 
 The direct backend includes adaptive streaming for large x86-64 array maps, cache-line-aware worker partitioning, ordered SIMD floating-point accumulation, target-selected integer vectorization, reusable Linux workers and additive unsigned reduction fusion. Read the backend guide for controls and measured comparisons.
 
+## Composable kernel pipelines
+
+```aevrix
+kernel revenue(p: u64[], q: u64[]) -> u64[] => p * q
+kernel mask(v: u64[], r: u64[], wanted: u64) -> u64[] => select(r == wanted, v, 0)
+kernel total(p: u64[], q: u64[], r: u64[], wanted: u64) -> u64 => sum(mask(revenue(p, q), r, wanted))
+```
+
+Compose earlier vector-returning map declarations into one checked native map or reduction. The compiler inlines the element expressions into one traversal without intermediate arrays, using the C11 or direct LLVM backend. See [composition and examples](docs/LANGUAGE-REFERENCE.md#compose-reusable-maps). Large unsigned arrays use in-place radix partitioning, while indexed loops over an immutable descriptor's exact length can eliminate provably redundant bounds checks.
+
 ## Faster development builds
 
 ```sh

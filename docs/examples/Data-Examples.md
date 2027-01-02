@@ -274,6 +274,70 @@ aevc build examples/array_pipeline.aev --kernels examples/maps.aev -o build/pipe
 ```
 
 
+### Compose reusable maps into one traversal
+
+Attach the kernel module. Earlier map declarations are inlined into the final map or reduction, avoiding intermediate arrays; proven length-based indices stay in range. Both source files are required.
+
+**Runnable locally with listed prerequisites.**
+
+File: `examples/composed_pipeline.aev`
+
+```aevrix
+let prices = [10, 20, 30, 40]
+let quantities = [2, 1, 3, 5]
+let regions = [1, 2, 1, 2]
+print(region_revenue(prices, quantities, regions, 1))
+let values = region_values(prices, quantities, regions, 2)
+for i in 0..len(values) {
+    print(values[i])
+}
+```
+
+File: `examples/composed_kernels.aev`
+
+```aevrix
+// Each prior map is an element expression; composing it does not allocate.
+kernel revenue(price: u64[], quantity: u64[]) -> u64[] {
+    return price * quantity;
+}
+kernel mask_region(value: u64[], region: u64[], wanted: u64) -> u64[] {
+    return select(region == wanted, value, 0);
+}
+kernel region_revenue(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64 {
+    return sum(mask_region(revenue(price, quantity), region, wanted));
+}
+kernel region_values(price: u64[], quantity: u64[], region: u64[], wanted: u64) -> u64[] {
+    return mask_region(revenue(price, quantity), region, wanted);
+}
+```
+
+**macOS / Linux**
+
+```sh
+aevc check examples/composed_pipeline.aev --kernels examples/composed_kernels.aev
+aevc build examples/composed_pipeline.aev --kernels examples/composed_kernels.aev -o build/composed --release
+./build/composed
+```
+
+**Windows PowerShell**
+
+```powershell
+aevc check examples/composed_pipeline.aev --kernels examples/composed_kernels.aev
+aevc build examples/composed_pipeline.aev --kernels examples/composed_kernels.aev -o build/composed.exe --release
+.\build\composed.exe
+```
+
+**Expected output** (when prerequisites are met):
+
+```text
+110
+0
+20
+0
+200
+```
+
+
 ### Reduction and native kernel interop
 
 Call the moments kernel from a general program. For [1,2,3,4], sum + sum of squares is 40. Both source files are required.

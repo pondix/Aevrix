@@ -1,6 +1,6 @@
 # Runnable tutorial catalog
 
-The catalog has 34 tutorials. Every tutorial page contains real Aevrix source, platform-specific commands, prerequisites and expected outputs. The automatic checker compiles all 34 and runs 22 local examples. The 12 external-service examples require their own authorized endpoints, clients and credentials.
+The catalog has 35 tutorials. Every tutorial page contains real Aevrix source, platform-specific commands, prerequisites and expected outputs. The automatic checker compiles all 35 and runs 23 local examples. The 12 external-service examples require their own authorized endpoints, clients and credentials.
 
 
 ### Language basics and CLI
@@ -32,6 +32,7 @@ The catalog has 34 tutorials. Every tutorial page contains real Aevrix source, p
 | Parse structured JSON | [`examples/tutorials/json.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/json.aev) | Local |
 | File input and output | [`examples/tutorials/files.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/files.aev) | Local |
 | Map across arrays with fused kernels | [`examples/array_pipeline.aev`](https://github.com/pondix/Aevrix/blob/main/examples/array_pipeline.aev) | Local |
+| Compose reusable maps into one traversal | [`examples/composed_pipeline.aev`](https://github.com/pondix/Aevrix/blob/main/examples/composed_pipeline.aev) | Local |
 | Reduction and native kernel interop | [`examples/hybrid.aev`](https://github.com/pondix/Aevrix/blob/main/examples/hybrid.aev) | Local |
 
 ### Databases and SQL

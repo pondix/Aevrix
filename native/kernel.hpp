@@ -5,14 +5,45 @@ namespace av {
 struct Node{S op,ty,value;bool vec=false,red=false;std::vector<size_t> args;};
 struct Kernel{S name,result;std::vector<Param> args;std::vector<Node> nodes;size_t root=0;};
 struct KernelParser:ParserBase{
-    Kernel k;std::map<S,size_t> vars,intern;
+    Kernel k;std::map<S,size_t> vars,intern,earlier;
+    const std::vector<Kernel>* parsed=nullptr;size_t prior_nodes=0;
     explicit KernelParser(const std::vector<Tok>& t):ParserBase(t){}
     S name(){auto t=take();if(!ident(t.v)||is(t.v,{"import","kernel","let","return","u64","f64","bool","true","false","sum","count","select"}))throw Error(location(t)+"invalid identifier "+t.v);return t.v;}
     std::pair<S,bool> typ(){S t=take().v;if(!is(t,{"u64","f64","bool"}))fail("expected u64, f64 or bool");bool v=accept("[");if(v)expect("]");return {t,v};}
     size_t add(S op,S ty,bool vec,std::vector<size_t> a={},S val="",bool red=false){
         S key=op+":"+ty+":"+num(vec)+":"+val+":"+num(red);for(auto n:a)key+=":"+num(n);
         auto it=intern.find(key);if(it!=intern.end())return it->second;
+        require(k.nodes.size()<MAX_TOKENS-prior_nodes,"expanded kernel graph exceeds node limit");
         size_t n=k.nodes.size();k.nodes.push_back({op,ty,val,vec,red,std::move(a)});intern.emplace(std::move(key),n);return n;
+    }
+    // Element-wise calls to previously declared maps expand into the current
+    // typed DAG. No separate call, output buffer, or intermediate traversal.
+    // Scalars stay scalar and vector parameters require vector arguments.
+    size_t compose(const S& name){
+        const auto& callee=parsed->at(earlier.at(name));
+        if(!callee.nodes[callee.root].vec)fail("kernel composition requires a vector-returning map: "+name);
+        expect("(");std::vector<size_t> args;
+        if(!accept(")"))while(true){
+            auto id=expr();size_t i=args.size();
+            if(i>=callee.args.size())fail("too many arguments for map "+name);
+            const auto& arg=k.nodes[id];const auto& param=callee.args[i];
+            if(arg.ty!=param.ty||arg.vec!=param.vec||arg.red)fail("map argument type/shape mismatch for "+name);
+            args.push_back(id);if(accept(")"))break;expect(",");
+        }
+        if(args.size()!=callee.args.size())fail("map argument count mismatch for "+name);
+        std::map<size_t,size_t> memo;
+        std::function<size_t(size_t,size_t)> expand=[&](size_t id,size_t depth)->size_t{
+            require(depth<512,"composed map exceeds nesting limit");
+            if(auto it=memo.find(id);it!=memo.end())return it->second;
+            const auto& n=callee.nodes[id];size_t out;
+            if(n.op=="param")out=args.at(std::stoul(n.value));
+            else{
+                std::vector<size_t> operands;for(auto x:n.args)operands.push_back(expand(x,depth+1));
+                out=add(n.op,n.ty,n.vec,std::move(operands),n.value,n.red);
+            }
+            memo[id]=out;return out;
+        };
+        return expand(callee.root,0);
     }
     size_t expr(int min=1){
         Guard guard(*this);S v=take().v;size_t a;
@@ -30,7 +61,7 @@ struct KernelParser:ParserBase{
                 if(args.size()!=3||n.ty!="bool"||k.nodes[args[1]].ty!=k.nodes[args[2]].ty)fail("select requires (bool, T, T)");
                 bool vec=false,red=false;for(auto id:args){vec|=k.nodes[id].vec;red|=k.nodes[id].red;}if(vec&&red)fail("cannot broadcast a reduction into a vector");a=add(v,k.nodes[args[1]].ty,vec,args,"",red);
             }
-        }else if(vars.count(v))a=vars.at(v);else fail("unknown expression "+v);
+        }else if(vars.count(v))a=vars.at(v);else if(earlier.count(v)&&t().v=="(")a=compose(v);else fail("unknown expression "+v);
         while(precedence(t().v)>=min){
             S op=take().v;size_t b=expr(precedence(op)+1);Node x=k.nodes[a],y=k.nodes[b];if(x.ty!=y.ty)fail("operand types must match (no implicit casts)");S ty=x.ty;
             if(is(op,{"&&","||"})){if(ty!="bool")fail("logical operands must be bool");}
@@ -41,12 +72,12 @@ struct KernelParser:ParserBase{
         }return a;
     }
     std::vector<Kernel> parse(){
-        std::vector<Kernel> result;std::set<S> seen;
+        std::vector<Kernel> result;std::set<S> seen;parsed=&result;earlier.clear();prior_nodes=0;
         while(t().v!="<eof>"){expect("kernel");k=Kernel{};k.name=name();if(!seen.insert(k.name).second)fail("duplicate kernel "+k.name);vars.clear();intern.clear();expect("(");
             if(!accept(")"))while(true){S n=name();expect(":");auto [ty,vec]=typ();if(vars.count(n))fail("duplicate parameter "+n);vars[n]=add("param",ty,vec,{},num(k.args.size()));k.args.push_back({n,ty,vec});if(accept(")"))break;expect(",");}
             expect("->");auto [ty,vec]=typ();k.result=ty;if(accept("=>")){k.root=expr();if(!accept(";")&&t().v!="<eof>"&&t().source==ts.at(i-1).source&&t().line<=ts.at(i-1).line)fail("expected newline or semicolon after kernel expression");}else{expect("{");while(accept("let")){S n=name();if(vars.count(n))fail("duplicate binding "+n);expect("=");auto e=expr();expect(";");vars[n]=e;}expect("return");k.root=expr();expect(";");expect("}");}
-            auto& e=k.nodes[k.root];if(e.vec!=vec||e.ty!=ty)fail("return must match "+ty+(vec?"[]":" scalar"));result.push_back(std::move(k));}
-        require(!result.empty(),"expected at least one kernel");return result;
+            auto& e=k.nodes[k.root];if(e.vec!=vec||e.ty!=ty)fail("return must match "+ty+(vec?"[]":" scalar"));earlier.emplace(k.name,result.size());prior_nodes+=k.nodes.size();result.push_back(std::move(k));}
+        parsed=nullptr;require(!result.empty(),"expected at least one kernel");return result;
     }
 };
 using Subs=std::map<size_t,S>;
