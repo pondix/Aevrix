@@ -145,7 +145,20 @@ inline int cluster_main(int argc,char** argv){
         }
         std::vector<std::future<void>> futures;for(size_t w=0;w<batch.size();w++)futures.push_back(std::async(std::launch::async,[&,w]{cluster_process(commands[w],batch[w].in,batch[w].out,unsigned(timeout));}));
         for(auto& f:futures)f.get();
-        for(auto& j:batch){uint64_t count=mapresult(k)?j.n:1;require(fs::file_size(j.out)==32+count*8,"invalid cluster response size");std::ifstream f(j.out,std::ios::binary);require(cluster_get(f)==CLUSTER_MAGIC&&cluster_get(f)==sig&&cluster_get(f)==j.id&&cluster_get(f)==count,"invalid cluster response identity");if(mapresult(k))transfer(f,mapped,count*8);else total+=cluster_get(f);fs::remove(j.in);fs::remove(j.out);}
+        for(auto& j:batch){
+            uint64_t count=mapresult(k)?j.n:1;
+            require(fs::file_size(j.out)==32+count*8,"invalid cluster response size");
+            {
+                std::ifstream f(j.out,std::ios::binary);
+                require(bool(f),"cannot open cluster response");
+                require(cluster_get(f)==CLUSTER_MAGIC&&cluster_get(f)==sig&&cluster_get(f)==j.id&&cluster_get(f)==count,"invalid cluster response identity");
+                if(mapresult(k))transfer(f,mapped,count*8);else total+=cluster_get(f);
+                // Windows does not permit deleting a file opened by ifstream.
+                // Close before removal, including when another batch reuses its name.
+                f.close();require(bool(f),"cannot close cluster response");
+            }
+            fs::remove(j.in);fs::remove(j.out);
+        }
     }
     if(mapresult(k)){mapped.close();require(bool(mapped),"cannot finish map output");replace_file(result,out);std::cout<<out.string()<<"\n";}else std::cout<<total<<"\n";return 0;
 }

@@ -41,10 +41,12 @@ class ClusterTests(unittest.TestCase):
         self.assertEqual(self.invoke('unpack',out).stdout,'3\n6\n9\n12\n15\n')
         a=list(range(61));self.command('scale','--input',self.file('map-input',a),'--scalar','5','--output',out)
         self.assertEqual(list(struct.unpack('<'+'Q'*len(a),out.read_bytes())),[x*5 for x in a])
+        self.assertEqual(list(self.d.glob('.aevc-*')),[], 'cluster left temporary response files behind')
     def test_wrong_worker_preserves_existing_output(self):
         src=self.file('wrong-data',[1,2,3]);out=self.d/'existing';out.write_bytes(b'old')
         self.command('scale','--input',src,'--scalar','3','--output',out,worker=self.workers['above_limit'],ok=False)
         self.assertEqual(out.read_bytes(),b'old')
+        self.assertEqual(list(self.d.glob('.aevc-*')),[], 'failed cluster left temporary files behind')
     def test_invalid_inputs_and_unsupported_reduction(self):
         src=self.file('short',[1,2]);other=self.file('long',[1,2,3])
         self.command('revenue','--input',src,'--input',other,ok=False)

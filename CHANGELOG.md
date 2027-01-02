@@ -1,5 +1,10 @@
 # Aevrix change log
 
+## Windows qualification fixes
+
+- Close and check distributed worker response streams before deleting or reusing their files. This fixes Windows sharing violations during multi-batch map, sum and count operations without changing the wire protocol.
+- Use the runtime’s actual LF stdout bytes in paired-program regression fixtures on every target. Verify the stdout hash and reject incorrect CRLF expectations; no newline normalization or relaxed comparisons.
+
 ## Target-driven LLVM map tuning and paired performance evidence
 
 - ARM64 auto cached maps leave the vector width and unroll policy to LLVM instead of forcing four logical lanes. ARM64 inbounds element addressing, non-wrapping loop indices and pointer access attributes expose checked leaf contracts to the optimizer; existing x86-64 IR stays unchanged. Explicit widths remain available.

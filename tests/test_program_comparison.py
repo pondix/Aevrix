@@ -1,6 +1,6 @@
 """Opt-in paired benchmark: independent output validation and no implicit execution."""
 import json
-import os
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +17,7 @@ class ProgramComparison(unittest.TestCase):
         self.original.write_text('print(arg(1))\n',encoding='utf-8')
         self.candidate.write_text('let value=arg(1)\nprint(value)\n',encoding='utf-8')
         self.cases=self.root/'cases.json'
-        self.cases.write_text(json.dumps([{'name':'one','args':['one'],'stdout':'one'+os.linesep},
+        self.cases.write_text(json.dumps([{'name':'one','args':['one'],'stdout':'one\n'},
                                          {'name':'two','args':['two']}]),encoding='utf-8')
     def call(self,*args,trust=True):
         return subprocess.run([sys.executable,str(SCRIPT),str(self.original),str(self.candidate),'--cases',str(self.cases),'--rounds','3',*(['--trust-code'] if trust else []),*map(str,args)],
@@ -27,6 +27,7 @@ class ProgramComparison(unittest.TestCase):
         self.assertEqual(p.returncode,0,p.stderr)
         data=json.loads(p.stdout);self.assertEqual(data,json.loads((self.root/'evidence.json').read_text()))
         self.assertEqual(len(data['results']),2)
+        self.assertEqual(data['results'][0]['stdout_sha256'],hashlib.sha256(b'one\n').hexdigest())
         for r in data['results']:
             self.assertTrue(r['output_equivalent_for_tested_runs'])
             self.assertGreater(r['speedup_original_over_candidate'],0)
@@ -36,6 +37,14 @@ class ProgramComparison(unittest.TestCase):
         p=self.call('--json',self.root/'report.json')
         self.assertNotEqual(p.returncode,0);self.assertFalse((self.root/'report.json').exists())
         self.assertIn('did not match expected bytes',p.stderr)
+    def test_incorrect_crlf_expectation_rejected(self):
+        # The runtime sets stdout to binary mode on Windows, so print emits LF
+        # on every supported platform. Preserve the comparator's byte checks.
+        self.cases.write_text(json.dumps([{'name':'one','args':['one'],'stdout':'one\r\n'}]),encoding='utf-8')
+        p=self.call('--json',self.root/'report.json')
+        self.assertNotEqual(p.returncode,0)
+        self.assertFalse((self.root/'report.json').exists())
+        self.assertIn('stdout did not match expected bytes',p.stderr)
     def test_requires_execution_consent(self):
         p=self.call(trust=False)
         self.assertNotEqual(p.returncode,0);self.assertIn('--trust-code is required',p.stderr)
