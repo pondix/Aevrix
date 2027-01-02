@@ -14,6 +14,8 @@ Those results apply to the tested commit, not automatically to subsequent change
 
 The composable-kernel and runtime revision was also tested locally on Linux x86-64: 228 regression tests with zero skips, documentation, ASan/UBSan and all six C comparisons passed. Required LeakSanitizer could not run in that execution environment due to a ptrace restriction, so the strict local qualification result was failed. See the [compiler-specific evidence and raw measurements](docs/QUALIFICATION-EVIDENCE.md#composable-kernel-and-runtime-revision-local-linux-x86-64-evidence). Fresh CI is required; the earlier qualification run is not proof for this revision.
 
+The subsequent compiler revision [2585a59](https://github.com/pondix/Aevrix/commit/2585a599d2ccfb7fa9dc80bd01ce408692ef9030) passed eleven executed jobs in [run 53346818225](https://github.com/pondix/Aevrix/actions/runs/53346818225). Linux x86-64 required LeakSanitizer and passed; Apple Silicon passed regression, ASan/UBSan and C output checks with unsupported toolchain leak detection. The tutorial documentation refresh does not modify the compiler or runtime. Qualification is commit-specific.
+
 ## Current implementation
 
 The native C++17 frontend supports compact typed application syntax, value records and classes, explicit generic specialization, checked result propagation, managed arrays and strings, bounded scalar tasks, offline packages, and local or authenticated SSH compute workers. Native C11 lowering covers general programs, with optional direct LLVM array kernels. Explicit build optimization, parallel compilation controls and timing diagnostics are available on both paths.

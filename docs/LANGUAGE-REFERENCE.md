@@ -592,17 +592,19 @@ Database support is a standard library feature rather than a requirement for usi
 | Database / driver string            | Connection                                                             | Parameter syntax                              | Verification                     |
 |-------------------------------------|------------------------------------------------------------------------|-----------------------------------------------|----------------------------------|
 | SQLite / sqlite                     | File path; system SQLite library                                       | ?                                             | Live tested                      |
-| PostgreSQL / postgres or postgresql | libpq connection string                                                | \$1                                           | Native adapter; live test needed |
-| MySQL / mysql                       | Database name + AEVRIX_MYSQL\_\* environment                           | ?                                             | Native adapter; live test needed |
-| MariaDB / mariadb                   | Same connection settings as MySQL                                      | ?                                             | Native adapter; live test needed |
-| SQL Server / sqlserver              | ODBC connection string; pyodbc and installed driver                    | ?                                             | Bridge; live test needed         |
-| Generic ODBC / odbc                 | DSN or connection string; pyodbc and installed driver                  | ?                                             | Bridge; live test needed         |
-| Oracle / oracle                     | DSN + AEVRIX_ORACLE_USER/PASSWORD; oracledb                            | :1                                            | Bridge; live test needed         |
-| ClickHouse / clickhouse             | HTTP(S) URL with database and optional credentials; clickhouse-connect | {p:String} or %(p)s as appropriate for driver | Bridge; live test needed         |
-| MongoDB / mongodb                   | MongoDB URI with default database; pymongo                             | JSON command object                           | Bridge; live test needed         |
-| Redis / redis                       | Redis URL; redis                                                       | JSON array of command strings                 | Bridge; live test needed         |
+| PostgreSQL / postgres or postgresql | libpq connection string                                                | \$1                                           | Native; prior connector CI passed |
+| MySQL / mysql                       | Database name + AEVRIX_MYSQL\_\* environment                           | ?                                             | Native; prior connector CI passed |
+| MariaDB / mariadb                   | Same connection settings as MySQL                                      | ?                                             | Native; prior connector CI passed |
+| SQL Server / sqlserver              | ODBC connection string; pyodbc and installed driver                    | ?                                             | Bridge; prior connector CI passed         |
+| Generic ODBC / odbc                 | DSN or connection string; pyodbc and installed driver                  | ?                                             | Bridge; prior connector CI passed         |
+| Oracle / oracle                     | DSN + AEVRIX_ORACLE_USER/PASSWORD; oracledb                            | :1                                            | Bridge; prior connector CI passed         |
+| ClickHouse / clickhouse             | HTTP(S) URL with database and optional credentials; clickhouse-connect | {p:String} or %(p)s as appropriate for driver | Bridge; prior connector CI passed         |
+| MongoDB / mongodb                   | MongoDB URI with default database; pymongo                             | JSON command object                           | Bridge; prior connector CI passed         |
+| Redis / redis                       | Redis URL; redis                                                       | JSON array of command strings                 | Bridge; prior connector CI passed         |
 
 </div>
+
+The connector verification column refers to [the completed CI run for compiler revision 2585a59](https://github.com/pondix/Aevrix/actions/runs/53346818225); the new fixture scenarios are compile-checked, not live-certified for every network driver.
 
 ### SQL API
 
@@ -614,18 +616,54 @@ Database support is a standard library feature rather than a requirement for usi
 
 Use exec for statements without result sets; use scalar for the first column of the first row. Single SQL parameter is bound as text; use explicit database casting where needed. Affected-row counts are returned when available; the ClickHouse command adapter returns zero because affected-row counts are not exposed. Empty/NULL/binary scalar results fail. Each one-shot db\_\* SQL call opens and closes its own connection. The persistent SQLite prepared API additionally supports multiple typed parameters and row iteration. Use a persistent database file for one-shot SQLite, or the new scoped SQLite session API for in-memory databases and transactions.
 
-### SQLite (working example)
+### SQLite: transactional order processing
 
-    fn main() -> void {
-        let path = arg(1);
-        let created = db_exec0("sqlite", path, "CREATE TABLE IF NOT EXISTS notes (message TEXT NOT NULL)");
-        let inserted = db_exec("sqlite", path, "INSERT INTO notes(message) VALUES (?)", "Hello");
-        print(inserted);
-        print(db_scalar("sqlite", path, "SELECT message FROM notes WHERE message = ? LIMIT 1", "Hello"));
+The [complete executable tutorial](../examples/database.aev) creates a disposable database, uses a reused typed prepared statement for an atomic batch, rolls back a cancelled update and streams a grouped report. Use a fresh path; the program intentionally fails rather than overwriting an existing fixture table.
+
+    // Use a NEW disposable database file as argument 1 (never a production database).
+    let db = sqlite_open(arg(1))
+    let created = sqlite_exec0(db, "CREATE TABLE aevrix_demo_orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, status TEXT NOT NULL, amount_cents INTEGER NOT NULL)")
+    let orders = [101, 102, 103, 104]
+    let customers = [10, 20, 10, 10]
+    let cents = [12000, 6500, 3000, 4500]
+    
+    // Batch writes in one transaction using a reused typed statement.
+    sqlite_begin(db)
+    if true {
+        let insert = sqlite_prepare(db, "INSERT INTO aevrix_demo_orders VALUES (?, ?, ?, ?)")
+        for i in 0..len(orders) {
+            var status = "paid"
+            if i == 2 { status = "pending" }
+            sqlite_bind_u64(insert, 1, orders[i])
+            sqlite_bind_u64(insert, 2, customers[i])
+            sqlite_bind_str(insert, 3, status)
+            sqlite_bind_u64(insert, 4, cents[i])
+            assert(sqlite_execute(insert) == 1, "expected one inserted row")
+            sqlite_reset(insert)
+        }
     }
+    sqlite_commit(db)
+    
+    // Prove that a cancelled update does not affect the committed report.
+    sqlite_begin(db)
+    let changed = sqlite_exec0(db, "UPDATE aevrix_demo_orders SET amount_cents = 0 WHERE order_id = 101")
+    assert(changed == 1, "expected one updated row")
+    sqlite_rollback(db)
+    
+    // Stream the aggregate rows and read typed integer columns.
+    if true {
+        let report = sqlite_prepare(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id")
+        sqlite_bind_str(report, 1, "paid")
+        while sqlite_step(report) {
+            print("Customer:", sqlite_column_u64(report, 0), "paid cents:", sqlite_column_u64(report, 1))
+        }
+    }
+    print("Paid order count:", sqlite_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))
 
     ./aevc build examples/database.aev -o build/database
-    ./build/database build/notes.sqlite
+    ./build/database build/orders-new.sqlite
+
+Expected report: customer 10 has 16,500 paid cents; customer 20 has 6,500; the paid count is three. See [fixture setup and all connector tutorials](examples/Database-Examples.md).
 
 ### Persistent native client sessions
 
@@ -652,28 +690,55 @@ Session aliases share the same native SQLite connection. The last reference clos
 
 ### MySQL and MariaDB
 
-Install the native MySQL or MariaDB client library for the same OS/architecture. Use `AEVRIX_MYSQL_LIBRARY` to specify an absolute client-library path if automatic loading cannot find it. Host defaults to 127.0.0.1 and port 3306. Environment variables supply connection settings; do not hardcode secrets in code.
+Install the native client library for the same OS/architecture. Use AEVRIX_MYSQL_LIBRARY for an absolute client-library path if automatic loading cannot find it. Host defaults to 127.0.0.1 and port 3306. Configure secrets outside source.
 
     export AEVRIX_MYSQL_HOST=127.0.0.1
     export AEVRIX_MYSQL_PORT=3306
-    export AEVRIX_MYSQL_USER=app_user
-    # Set AEVRIX_MYSQL_PASSWORD securely in your environment.
+    export AEVRIX_MYSQL_USER=app_reader
+    export APP_DB_NAME=your_disposable_database
+    # Supply AEVRIX_MYSQL_PASSWORD through a secure environment.
 
-    fn main() -> void {
-        print(db_scalar("mysql", "app_db", "SELECT ?", "Hello"));
-        print(db_scalar("mariadb", "app_db", "SELECT ?", "Hello"));
+Create the [tutorial fixtures](DATABASE-FIXTURES.md) first. The example runs a read-only report on a persistent native session:
+
+```aevrix
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
+let db = sql_open("mysql", env("APP_DB_NAME"))
+sql_begin(db)
+if true {
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
     }
+}
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))
+sql_commit(db)
+```
 
-The client uses a single server-prepared SQL statement; parameter values are transported as hex-encoded text, not concatenated into user SQL. Server and client TLS policies still need explicit deployment verification; the current adapter does not expose a complete TLS configuration surface.
+Use the driver name "mariadb" for MariaDB. The server prepares the SQL, and separate parameter values are transported as hex-encoded text, not concatenated into user SQL. Server/client TLS policies still need explicit deployment verification; the adapter does not expose a complete TLS configuration surface.
 
 ### PostgreSQL
 
-    fn main() -> void {
-        let connection = env("APP_PG_CONNECTION");
-        print(db_scalar("postgres", connection, "SELECT $1::text", "Hello"));
-    }
+Use libpq with a trusted DSN in APP_PG_CONN (or the specific variable used by your application). PostgreSQL uses numbered placeholders:
 
-Use libpq with a trusted connection string, e.g. host, dbname, user, and suitable SSL settings. Optionally point `AEVRIX_POSTGRES_LIBRARY` at the installed native client. Do not put credentials in the public repositories or executable source.
+```aevrix
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
+let db = sql_open("postgres", env("APP_PG_CONN"))
+sql_begin(db)
+if true {
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = $1 GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
+    }
+}
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = $1", "paid"))
+sql_commit(db)
+```
+
+The cursor's scope ends before issuing the scalar query on the same connection. Optionally point AEVRIX_POSTGRES_LIBRARY at the installed native client. Keep credentials outside source.
 
 ### Additional databases (optional drivers)
 
@@ -681,22 +746,43 @@ Use libpq with a trusted connection string, e.g. host, dbname, user, and suitabl
     export AEVRIX_DB_BRIDGE="$PWD/runtime/db_bridge.py"
     # Optional: set AEVRIX_PYTHON to the absolute path of your Python interpreter.
 
-On PowerShell use `$env:AEVRIX_DB_BRIDGE = (Resolve-Path runtime/db_bridge.py).Path`. Install only the required driver if you prefer. SQL Server and ODBC additionally require the appropriate OS-level ODBC driver. Oracle uses an environment-supplied user and password. Example programs:
+On PowerShell use `$env:AEVRIX_DB_BRIDGE = (Resolve-Path runtime/db_bridge.py).Path`. Install only the required driver if you prefer. SQL Server and ODBC additionally require the OS-level ODBC driver; Oracle uses environment-supplied credentials. Load the documented fixtures and select the correct dialect and connection:
 
-    fn main() -> void {
-        print(db_scalar("sqlserver", env("APP_ODBC"), "SELECT ?", "Hello"));
-        print(db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT :1 FROM dual", "Hello"));
-        print(db_scalar("clickhouse", env("APP_CH_URL"), "SELECT {p:String}", "Hello"));
-    }
+```aevrix
+// Read-only report against the documented fixture table.
+let total = db_scalar("sqlserver", env("APP_ODBC"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = ?", "paid")
+print("Paid revenue cents:", total)
+```
 
-    fn main() -> void {
-        print(db_command("mongodb", env("APP_MONGO_URI"), "{\"ping\":1}"));
-        print(db_command("redis", env("APP_REDIS_URL"), "[\"PING\"]"));
-    }
+```aevrix
+// Read-only report against the documented fixture table.
+let total = db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = :1", "paid")
+print("Paid revenue cents:", total)
+```
+
+```aevrix
+// Read-only report against the documented fixture table.
+let total = db_scalar("clickhouse", env("APP_CH_URL"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = {p:String}", "paid")
+print("Paid revenue cents:", total)
+```
+
+MongoDB and Redis use JSON command objects/arrays rather than SQL:
+
+```aevrix
+// Read-only count of paid orders in the documented MongoDB fixture collection.
+let result = db_command("mongodb", env("APP_MONGO_URI"), "{\"count\":\"aevrix_demo_orders\",\"query\":{\"status\":\"paid\"}}")
+print(result)
+```
+
+```aevrix
+// Read-only bulk fetch of two metrics populated by the documented Redis fixture.
+let result = db_command("redis", env("APP_REDIS_URL"), "[\"MGET\",\"aevrix:demo:orders:paid\",\"aevrix:demo:revenue:cents\"]")
+print(result)
+```
 
 <div class="callout warn">
 
-The one-shot adapters shown here open a connection per call; SQLite supports typed persistent prepared statements, and PostgreSQL, MySQL and MariaDB support the [native SQL connection and streaming API](VALUE-TYPES-AND-SQL.md#persistent-native-sql). Bridge operations run a subprocess and client connection per call. Use trusted query templates and parameters; never execute arbitrary SQL or database commands supplied by public web users. Consult the technical test record for the exact live-service configurations exercised. Configure appropriate client deadlines, TLS, credentials and failure-path tests for your deployment.
+The one-shot adapters shown here open a connection per call; SQLite supports typed persistent prepared statements, and PostgreSQL, MySQL and MariaDB support the [native SQL connection and streaming API](VALUE-TYPES-AND-SQL.md#persistent-native-sql). Bridge operations run a subprocess and client connection per call. Use trusted query templates and parameters; never execute arbitrary SQL or database commands supplied by public web users. Consult the commit-specific live-service evidence. Configure appropriate client deadlines, TLS, credentials and failure-path tests for your deployment. For meaningful scenario tests, use the [complete database tutorials and fixtures](examples/Database-Examples.md).
 
 </div>
 

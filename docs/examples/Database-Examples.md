@@ -16,24 +16,119 @@ $env:AEVRIX_DB_BRIDGE = (Resolve-Path runtime/db_bridge.py).Path
 ```
 Configure only your intended connector's environment variables via a secret manager or shell. The release workflow tests dedicated live PostgreSQL, MySQL, MariaDB, SQL Server, ODBC, Oracle, ClickHouse, MongoDB and Redis services. Tutorial source checks and live integration checks are separate; use the qualification report for commit-specific evidence.
 
-### SQLite persistent file
+### Database tutorial fixture data
 
-Requires a loadable SQLite 3.37+ library. Creates a table, inserts a bound string and reads it back. Use a disposable database file.
+Use a **new disposable database/schema and a dedicated test account**. The sample applications only read the network fixtures; the SQLite example creates and writes its own new local file. Do not initialize these fixtures against production databases.
+
+The sample dataset contains four orders. Money is stored as integer cents to avoid floating-point rounding in financial reports.
+
+| Order | Customer | Status | Amount (cents) |
+| --- | --- | --- | ---: |
+| 101 | 10 | paid | 12000 |
+| 102 | 20 | paid | 6500 |
+| 103 | 10 | pending | 3000 |
+| 104 | 10 | paid | 4500 |
+
+Use the following SQL in the intended empty MySQL, MariaDB, PostgreSQL, SQL Server, Oracle or compatible ODBC database/schema. The statements intentionally do not drop or overwrite existing tables:
+
+```sql
+CREATE TABLE aevrix_demo_orders (
+    order_id INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    amount_cents INTEGER NOT NULL
+);
+INSERT INTO aevrix_demo_orders VALUES (101, 10, 'paid', 12000);
+INSERT INTO aevrix_demo_orders VALUES (102, 20, 'paid', 6500);
+INSERT INTO aevrix_demo_orders VALUES (103, 10, 'pending', 3000);
+INSERT INTO aevrix_demo_orders VALUES (104, 10, 'paid', 4500);
+```
+
+Commit the fixture inserts if your client is not in autocommit mode (including Oracle sessions). Do not issue a standalone COMMIT on SQL Server unless a transaction is active. Generic ODBC assumes a SQL database accepting this schema and bound text parameters.
+
+For ClickHouse, create the fixture with its native table engine:
+
+```sql
+CREATE TABLE aevrix_demo_orders (
+    order_id UInt64,
+    customer_id UInt64,
+    status String,
+    amount_cents UInt64
+) ENGINE = MergeTree ORDER BY order_id;
+INSERT INTO aevrix_demo_orders VALUES
+    (101, 10, 'paid', 12000),
+    (102, 20, 'paid', 6500),
+    (103, 10, 'pending', 3000),
+    (104, 10, 'paid', 4500);
+```
+
+For MongoDB, run these statements in a new disposable database in mongosh:
+
+```javascript
+db.aevrix_demo_orders.insertMany([
+  { order_id: 101, customer_id: 10, status: "paid", amount_cents: 12000 },
+  { order_id: 102, customer_id: 20, status: "paid", amount_cents: 6500 },
+  { order_id: 103, customer_id: 10, status: "pending", amount_cents: 3000 },
+  { order_id: 104, customer_id: 10, status: "paid", amount_cents: 4500 }
+])
+```
+
+For Redis, connect to a disposable database with redis-cli and set the example counters:
+
+```redis
+MSET aevrix:demo:orders:paid 3 aevrix:demo:revenue:cents 23000
+```
+
+These fixtures are deliberately small so the answer can be checked by hand. The paid order count is 3, paid revenue is 23,000 cents, and customers 10 and 20 contribute 16,500 and 6,500 cents respectively. Configure read-only credentials for applications after fixture setup; keep secrets out of source. Each network tutorial needs only its own driver/database and fixture. The catalog checks compilation; the isolated live connector suite separately verifies native connectivity and bindings, not the fixture queries on every database.
+
+### SQLite: transactional order processing
+
+Creates a new disposable SQLite database, batches typed inserts in one transaction, proves rollback, then streams a grouped revenue report. Use a fresh file; do not point at an existing database.
 
 **Runnable locally with listed prerequisites.**
 
 File: `examples/database.aev`
 
 ```aevrix
-// Run with a path to a persistent SQLite database as argument 1.
-fn main() -> u64 {
-    let path = arg(1);
-    let affected = db_exec0("sqlite", path, "CREATE TABLE IF NOT EXISTS notes (message TEXT NOT NULL)");
-    let inserted = db_exec("sqlite", path, "INSERT INTO notes(message) VALUES (?)", "Hello from Aevrix");
-    print_u64(inserted);
-    print(db_scalar("sqlite", path, "SELECT message FROM notes WHERE message = ? LIMIT 1", "Hello from Aevrix"));
-    return 0;
+// Use a NEW disposable database file as argument 1 (never a production database).
+let db = sqlite_open(arg(1))
+let created = sqlite_exec0(db, "CREATE TABLE aevrix_demo_orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, status TEXT NOT NULL, amount_cents INTEGER NOT NULL)")
+let orders = [101, 102, 103, 104]
+let customers = [10, 20, 10, 10]
+let cents = [12000, 6500, 3000, 4500]
+
+// Batch writes in one transaction using a reused typed statement.
+sqlite_begin(db)
+if true {
+    let insert = sqlite_prepare(db, "INSERT INTO aevrix_demo_orders VALUES (?, ?, ?, ?)")
+    for i in 0..len(orders) {
+        var status = "paid"
+        if i == 2 { status = "pending" }
+        sqlite_bind_u64(insert, 1, orders[i])
+        sqlite_bind_u64(insert, 2, customers[i])
+        sqlite_bind_str(insert, 3, status)
+        sqlite_bind_u64(insert, 4, cents[i])
+        assert(sqlite_execute(insert) == 1, "expected one inserted row")
+        sqlite_reset(insert)
+    }
 }
+sqlite_commit(db)
+
+// Prove that a cancelled update does not affect the committed report.
+sqlite_begin(db)
+let changed = sqlite_exec0(db, "UPDATE aevrix_demo_orders SET amount_cents = 0 WHERE order_id = 101")
+assert(changed == 1, "expected one updated row")
+sqlite_rollback(db)
+
+// Stream the aggregate rows and read typed integer columns.
+if true {
+    let report = sqlite_prepare(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id")
+    sqlite_bind_str(report, 1, "paid")
+    while sqlite_step(report) {
+        print("Customer:", sqlite_column_u64(report, 0), "paid cents:", sqlite_column_u64(report, 1))
+    }
+}
+print("Paid order count:", sqlite_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))
 ```
 
 **macOS / Linux**
@@ -41,7 +136,7 @@ fn main() -> u64 {
 ```sh
 aevc check examples/database.aev
 aevc build examples/database.aev -o build/sqlite --release
-./build/sqlite build/example-notes.sqlite
+./build/sqlite build/example-orders.sqlite
 ```
 
 **Windows PowerShell**
@@ -49,14 +144,15 @@ aevc build examples/database.aev -o build/sqlite --release
 ```powershell
 aevc check examples/database.aev
 aevc build examples/database.aev -o build/sqlite.exe --release
-.\build\sqlite.exe build/example-notes.sqlite
+.\build\sqlite.exe build/example-orders.sqlite
 ```
 
 **Expected output** (when prerequisites are met):
 
 ```text
-1
-Hello from Aevrix
+Customer: 10 paid cents: 16500
+Customer: 20 paid cents: 6500
+Paid order count: 3
 ```
 
 
@@ -168,17 +264,28 @@ true
 ```
 
 
-### MySQL: parameterized SELECT
+### MySQL: streaming customer sales
 
-Install the matching native client. Configure APP_DB_NAME, AEVRIX_MYSQL_HOST, AEVRIX_MYSQL_PORT, AEVRIX_MYSQL_USER and AEVRIX_MYSQL_PASSWORD. Use an isolated read-only user; the expected result requires a working server.
+Install the matching native client. Configure APP_DB_NAME and AEVRIX_MYSQL_HOST/PORT/USER/PASSWORD for the fixture database. Reuse a native session inside a read-only reporting transaction; scope the cursor before issuing the next query.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/mysql.aev`
 
 ```aevrix
-// Supply a database name and native MySQL credentials through the environment.
-print(db_scalar("mysql", env("APP_DB_NAME"), "SELECT ?", "Hello"))
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
+let db = sql_open("mysql", env("APP_DB_NAME"))
+sql_begin(db)
+if true {
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
+    }
+}
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))
+sql_commit(db)
 ```
 
 **macOS / Linux**
@@ -200,21 +307,34 @@ aevc build examples/tutorials/mysql.aev -o build/mysql.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Customer: 10 paid cents: 16500
+Customer: 20 paid cents: 6500
+Paid order count: 3
 ```
 
 
-### MariaDB: parameterized SELECT
+### MariaDB: grouped revenue and connection reuse
 
-Uses the same native client settings as MySQL. Point AEVRIX_MYSQL_* and APP_DB_NAME at the MariaDB test server.
+Use a MariaDB native client and the same AEVRIX_MYSQL_* settings. Set APP_DB_NAME to the disposable fixture database. The cursor streams grouped rows without building an Aevrix array of results.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/mariadb.aev`
 
 ```aevrix
-// MariaDB uses the same AEVRIX_MYSQL_* settings as MySQL.
-print(db_scalar("mariadb", env("APP_DB_NAME"), "SELECT ?", "Hello"))
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
+let db = sql_open("mariadb", env("APP_DB_NAME"))
+sql_begin(db)
+if true {
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
+    }
+}
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))
+sql_commit(db)
 ```
 
 **macOS / Linux**
@@ -236,21 +356,34 @@ aevc build examples/tutorials/mariadb.aev -o build/mariadb.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Customer: 10 paid cents: 16500
+Customer: 20 paid cents: 6500
+Paid order count: 3
 ```
 
 
-### PostgreSQL: parameterized SELECT
+### PostgreSQL: native streaming report
 
-Install libpq and set APP_PG_CONN to a valid libpq connection string for an isolated test server. Configure TLS in the connection and keep credentials outside source.
+Install libpq and set APP_PG_CONN to the authorized libpq DSN for the fixture. The parameter uses $1, while the session retains its connection across statements.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/postgresql.aev`
 
 ```aevrix
-// APP_PG_CONN is a libpq connection string. Never hard-code credentials.
-print(db_scalar("postgres", env("APP_PG_CONN"), "SELECT $1::text", "Hello"))
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
+let db = sql_open("postgres", env("APP_PG_CONN"))
+sql_begin(db)
+if true {
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = $1 GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
+    }
+}
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = $1", "paid"))
+sql_commit(db)
 ```
 
 **macOS / Linux**
@@ -272,20 +405,24 @@ aevc build examples/tutorials/postgresql.aev -o build/postgresql.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Customer: 10 paid cents: 16500
+Customer: 20 paid cents: 6500
+Paid order count: 3
 ```
 
 
-### SQL Server through ODBC
+### SQL Server: bound revenue aggregate
 
-Install the optional database bridge and an appropriate OS ODBC driver. Set APP_ODBC to a valid SQL Server connection string.
+Install the optional database bridge and a matching ODBC driver. Set APP_ODBC for the fixture; the aggregate uses one bound status parameter.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/sqlserver.aev`
 
 ```aevrix
-print(db_scalar("sqlserver", env("APP_ODBC"), "SELECT ?", "Hello"))
+// Read-only report against the documented fixture table.
+let total = db_scalar("sqlserver", env("APP_ODBC"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = ?", "paid")
+print("Paid revenue cents:", total)
 ```
 
 **macOS / Linux**
@@ -307,21 +444,22 @@ aevc build examples/tutorials/sqlserver.aev -o build/sqlserver.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Paid revenue cents: 23000
 ```
 
 
-### Generic ODBC
+### Generic ODBC: read-only aggregate
 
-Install the optional bridge and the correct ODBC driver, then set APP_ODBC. Adjust the SELECT for databases that require a FROM clause.
+Install the bridge and appropriate ODBC driver; set APP_ODBC. Use a SQL-compatible fixture database with the documented schema.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/odbc.aev`
 
 ```aevrix
-// This query assumes the DSN supports SELECT without FROM.
-print(db_scalar("odbc", env("APP_ODBC"), "SELECT ?", "Hello"))
+// Read-only report against the documented fixture table.
+let total = db_scalar("odbc", env("APP_ODBC"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = ?", "paid")
+print("Paid revenue cents:", total)
 ```
 
 **macOS / Linux**
@@ -343,20 +481,22 @@ aevc build examples/tutorials/odbc.aev -o build/odbc.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Paid revenue cents: 23000
 ```
 
 
-### Oracle
+### Oracle: parameterized revenue calculation
 
-Install the optional bridge. Set APP_ORACLE_DSN and securely provide AEVRIX_ORACLE_USER and AEVRIX_ORACLE_PASSWORD.
+Install the bridge; set APP_ORACLE_DSN and securely provide AEVRIX_ORACLE_USER and AEVRIX_ORACLE_PASSWORD. The Oracle bind placeholder is :1.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/oracle.aev`
 
 ```aevrix
-print(db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT :1 FROM dual", "Hello"))
+// Read-only report against the documented fixture table.
+let total = db_scalar("oracle", env("APP_ORACLE_DSN"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = :1", "paid")
+print("Paid revenue cents:", total)
 ```
 
 **macOS / Linux**
@@ -378,20 +518,22 @@ aevc build examples/tutorials/oracle.aev -o build/oracle.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Paid revenue cents: 23000
 ```
 
 
-### ClickHouse
+### ClickHouse: columnar revenue aggregation
 
-Install the optional bridge. Set APP_CH_URL to the HTTP(S) URL of an isolated ClickHouse database; use TLS and a test account.
+Install the bridge, create the MergeTree fixture, and set APP_CH_URL to the authorized HTTPS endpoint with database and credentials. ClickHouse receives a typed {p:String} parameter.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/clickhouse.aev`
 
 ```aevrix
-print(db_scalar("clickhouse", env("APP_CH_URL"), "SELECT {p:String}", "Hello"))
+// Read-only report against the documented fixture table.
+let total = db_scalar("clickhouse", env("APP_CH_URL"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = {p:String}", "paid")
+print("Paid revenue cents:", total)
 ```
 
 **macOS / Linux**
@@ -413,20 +555,22 @@ aevc build examples/tutorials/clickhouse.aev -o build/clickhouse.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-Hello
+Paid revenue cents: 23000
 ```
 
 
-### MongoDB ping
+### MongoDB: count matching documents
 
-Install the optional bridge. Set APP_MONGO_URI to an authorized MongoDB URI with a default database (database name in URI).
+Install the bridge; set APP_MONGO_URI with the fixture database name. Execute a read-only count command against paid orders.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/mongodb.aev`
 
 ```aevrix
-print(db_command("mongodb", env("APP_MONGO_URI"), "{\"ping\":1}"))
+// Read-only count of paid orders in the documented MongoDB fixture collection.
+let result = db_command("mongodb", env("APP_MONGO_URI"), "{\"count\":\"aevrix_demo_orders\",\"query\":{\"status\":\"paid\"}}")
+print(result)
 ```
 
 **macOS / Linux**
@@ -448,20 +592,22 @@ aevc build examples/tutorials/mongodb.aev -o build/mongodb.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-A JSON document with an ok field indicating success.
+A JSON response with n equal to 3 and ok equal to 1; other server fields vary.
 ```
 
 
-### Redis ping
+### Redis: fetch application metrics in one command
 
-Install the optional bridge. Set APP_REDIS_URL to an authorized Redis URL; use the encrypted rediss scheme where required.
+Install the bridge; set APP_REDIS_URL for the fixture database. MGET reads both counters with one Redis request; no keys are modified.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/tutorials/redis.aev`
 
 ```aevrix
-print(db_command("redis", env("APP_REDIS_URL"), "[\"PING\"]"))
+// Read-only bulk fetch of two metrics populated by the documented Redis fixture.
+let result = db_command("redis", env("APP_REDIS_URL"), "[\"MGET\",\"aevrix:demo:orders:paid\",\"aevrix:demo:revenue:cents\"]")
+print(result)
 ```
 
 **macOS / Linux**
@@ -483,6 +629,6 @@ aevc build examples/tutorials/redis.aev -o build/redis.exe --release
 **Expected output** (when prerequisites are met):
 
 ```text
-A JSON-encoded successful PING response (driver representation may vary).
+["3", "23000"]
 ```
 

@@ -32,18 +32,18 @@ GROUPS = [
         tutorial('aggregate','Reduction and native kernel interop',E+'hybrid.aev','Call the moments kernel from a general program. For [1,2,3,4], sum + sum of squares is 40. Both source files are required.','40',kernels=E+'analytics.aev'),
     ]),
     ('database-examples','Databases and SQL','Database-Examples',[
-        tutorial('sqlite','SQLite persistent file',E+'database.aev','Requires a loadable SQLite 3.37+ library. Creates a table, inserts a bound string and reads it back. Use a disposable database file.','1\nHello from Aevrix',args='build/example-notes.sqlite',check_args=['example-notes.sqlite']),
-        tutorial('transactions','SQLite transactions',E+'transactions.aev','A scoped in-memory connection commits one write and rolls back another. Requires SQLite.','1\ncommitted'),
-        tutorial('prepared','SQLite prepared statements and typed parameters',E+'prepared.aev','Bind four parameters, reuse the statement in a transaction, then read the last row. Requires SQLite.','999\nitem-999\n1.5\ntrue'),
-        tutorial('mysql','MySQL: parameterized SELECT',T+'mysql.aev','Install the matching native client. Configure APP_DB_NAME, AEVRIX_MYSQL_HOST, AEVRIX_MYSQL_PORT, AEVRIX_MYSQL_USER and AEVRIX_MYSQL_PASSWORD. Use an isolated read-only user; the expected result requires a working server.','Hello',service=True),
-        tutorial('mariadb','MariaDB: parameterized SELECT',T+'mariadb.aev','Uses the same native client settings as MySQL. Point AEVRIX_MYSQL_* and APP_DB_NAME at the MariaDB test server.','Hello',service=True),
-        tutorial('postgresql','PostgreSQL: parameterized SELECT',T+'postgresql.aev','Install libpq and set APP_PG_CONN to a valid libpq connection string for an isolated test server. Configure TLS in the connection and keep credentials outside source.','Hello',service=True),
-        tutorial('sqlserver','SQL Server through ODBC',T+'sqlserver.aev','Install the optional database bridge and an appropriate OS ODBC driver. Set APP_ODBC to a valid SQL Server connection string.','Hello',service=True),
-        tutorial('odbc','Generic ODBC',T+'odbc.aev','Install the optional bridge and the correct ODBC driver, then set APP_ODBC. Adjust the SELECT for databases that require a FROM clause.','Hello',service=True),
-        tutorial('oracle','Oracle',T+'oracle.aev','Install the optional bridge. Set APP_ORACLE_DSN and securely provide AEVRIX_ORACLE_USER and AEVRIX_ORACLE_PASSWORD.','Hello',service=True),
-        tutorial('clickhouse','ClickHouse',T+'clickhouse.aev','Install the optional bridge. Set APP_CH_URL to the HTTP(S) URL of an isolated ClickHouse database; use TLS and a test account.','Hello',service=True),
-        tutorial('mongodb','MongoDB ping',T+'mongodb.aev','Install the optional bridge. Set APP_MONGO_URI to an authorized MongoDB URI with a default database (database name in URI).','A JSON document with an ok field indicating success.',service=True),
-        tutorial('redis','Redis ping',T+'redis.aev','Install the optional bridge. Set APP_REDIS_URL to an authorized Redis URL; use the encrypted rediss scheme where required.','A JSON-encoded successful PING response (driver representation may vary).',service=True),
+        tutorial('sqlite', 'SQLite: transactional order processing', E+'database.aev', 'Creates a new disposable SQLite database, batches typed inserts in one transaction, proves rollback, then streams a grouped revenue report. Use a fresh file; do not point at an existing database.', 'Customer: 10 paid cents: 16500\nCustomer: 20 paid cents: 6500\nPaid order count: 3',args='build/example-orders.sqlite',check_args=['example-orders.sqlite']),
+        tutorial('transactions', 'SQLite transactions', E+'transactions.aev', 'A scoped in-memory connection commits one write and rolls back another. Requires SQLite.', '1\ncommitted'),
+        tutorial('prepared', 'SQLite prepared statements and typed parameters', E+'prepared.aev', 'Bind four parameters, reuse the statement in a transaction, then read the last row. Requires SQLite.', '999\nitem-999\n1.5\ntrue'),
+        tutorial('mysql', 'MySQL: streaming customer sales', T+'mysql.aev', 'Install the matching native client. Configure APP_DB_NAME and AEVRIX_MYSQL_HOST/PORT/USER/PASSWORD for the fixture database. Reuse a native session inside a read-only reporting transaction; scope the cursor before issuing the next query.', 'Customer: 10 paid cents: 16500\nCustomer: 20 paid cents: 6500\nPaid order count: 3',service=True),
+        tutorial('mariadb', 'MariaDB: grouped revenue and connection reuse', T+'mariadb.aev', 'Use a MariaDB native client and the same AEVRIX_MYSQL_* settings. Set APP_DB_NAME to the disposable fixture database. The cursor streams grouped rows without building an Aevrix array of results.', 'Customer: 10 paid cents: 16500\nCustomer: 20 paid cents: 6500\nPaid order count: 3',service=True),
+        tutorial('postgresql', 'PostgreSQL: native streaming report', T+'postgresql.aev', 'Install libpq and set APP_PG_CONN to the authorized libpq DSN for the fixture. The parameter uses $1, while the session retains its connection across statements.', 'Customer: 10 paid cents: 16500\nCustomer: 20 paid cents: 6500\nPaid order count: 3',service=True),
+        tutorial('sqlserver', 'SQL Server: bound revenue aggregate', T+'sqlserver.aev', 'Install the optional database bridge and a matching ODBC driver. Set APP_ODBC for the fixture; the aggregate uses one bound status parameter.', 'Paid revenue cents: 23000',service=True),
+        tutorial('odbc', 'Generic ODBC: read-only aggregate', T+'odbc.aev', 'Install the bridge and appropriate ODBC driver; set APP_ODBC. Use a SQL-compatible fixture database with the documented schema.', 'Paid revenue cents: 23000',service=True),
+        tutorial('oracle', 'Oracle: parameterized revenue calculation', T+'oracle.aev', 'Install the bridge; set APP_ORACLE_DSN and securely provide AEVRIX_ORACLE_USER and AEVRIX_ORACLE_PASSWORD. The Oracle bind placeholder is :1.', 'Paid revenue cents: 23000',service=True),
+        tutorial('clickhouse', 'ClickHouse: columnar revenue aggregation', T+'clickhouse.aev', 'Install the bridge, create the MergeTree fixture, and set APP_CH_URL to the authorized HTTPS endpoint with database and credentials. ClickHouse receives a typed {p:String} parameter.', 'Paid revenue cents: 23000',service=True),
+        tutorial('mongodb', 'MongoDB: count matching documents', T+'mongodb.aev', 'Install the bridge; set APP_MONGO_URI with the fixture database name. Execute a read-only count command against paid orders.', 'A JSON response with n equal to 3 and ok equal to 1; other server fields vary.',service=True),
+        tutorial('redis', 'Redis: fetch application metrics in one command', T+'redis.aev', 'Install the bridge; set APP_REDIS_URL for the fixture database. MGET reads both counters with one Redis request; no keys are modified.', '["3", "23000"]',service=True),
     ]),
     ('web-examples','HTTP and web applications','Web-Examples',[
         tutorial('http','Call a JSON HTTP endpoint',T+'http.aev','Requires native libcurl. Use a trusted endpoint that returns {"status":"ok"}. The example is verified against a local test fixture; replace the URL with your own service at deployment.','ok',args='http://127.0.0.1:8085/health',check_args=['{fixture}']),
@@ -122,7 +122,7 @@ def snippets(t):
 
 def markdown(t):
     posix,windows=commands(t)
-    status='Requires external service; compile-checked, live run not verified.' if t['service'] else 'Runnable locally with listed prerequisites.'
+    status='Requires the documented external service; compile-checked, live execution of this tutorial not verified.' if t['service'] else 'Runnable locally with listed prerequisites.'
     s=f'### {t["title"]}\n\n{t["description"]}\n\n**{status}**\n\n'
     for path,code in snippets(t):
         s+=f'File: `{path}`\n\n```aevrix\n{code}\n```\n\n'
@@ -137,7 +137,7 @@ def generate():
     (ROOT/'docs/EXAMPLES.md').write_text(index)
     repo='# Runnable Aevrix examples\n\n'+START+'\n\nRead the [coding examples guide](../docs/EXAMPLES.md) for all complete program listings, exact commands, dependencies and expected output.\n\n| Example | Source |\n|---|---|\n'
     for g,title,page,rows in GROUPS:
-        pre=BRIDGE if g=='database-examples' else WEB if g=='web-examples' else AI if g=='ai-examples' else PACKAGES if g=='language-examples' else ''
+        pre=(BRIDGE+'\n\n'+(ROOT/'docs/DATABASE-FIXTURES.md').read_text().split('\n', 1)[1].strip()) if g=='database-examples' else WEB if g=='web-examples' else AI if g=='ai-examples' else PACKAGES if g=='language-examples' else ''
         wiki_page='# '+title+'\n\n[Back to home](Home)\n\n'+START+'\n\n'+(pre+'\n\n' if pre else '')+'\n'.join(markdown(t) for t in rows)
         (wiki/(page+'.md')).write_text(wiki_page)
         (docs/(page+'.md')).write_text(wiki_page.replace('[Back to home](Home)','[Back to examples](../EXAMPLES.md)',1))

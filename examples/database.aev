@@ -1,9 +1,39 @@
-// Run with a path to a persistent SQLite database as argument 1.
-fn main() -> u64 {
-    let path = arg(1);
-    let affected = db_exec0("sqlite", path, "CREATE TABLE IF NOT EXISTS notes (message TEXT NOT NULL)");
-    let inserted = db_exec("sqlite", path, "INSERT INTO notes(message) VALUES (?)", "Hello from Aevrix");
-    print_u64(inserted);
-    print(db_scalar("sqlite", path, "SELECT message FROM notes WHERE message = ? LIMIT 1", "Hello from Aevrix"));
-    return 0;
+// Use a NEW disposable database file as argument 1 (never a production database).
+let db = sqlite_open(arg(1))
+let created = sqlite_exec0(db, "CREATE TABLE aevrix_demo_orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, status TEXT NOT NULL, amount_cents INTEGER NOT NULL)")
+let orders = [101, 102, 103, 104]
+let customers = [10, 20, 10, 10]
+let cents = [12000, 6500, 3000, 4500]
+
+// Batch writes in one transaction using a reused typed statement.
+sqlite_begin(db)
+if true {
+    let insert = sqlite_prepare(db, "INSERT INTO aevrix_demo_orders VALUES (?, ?, ?, ?)")
+    for i in 0..len(orders) {
+        var status = "paid"
+        if i == 2 { status = "pending" }
+        sqlite_bind_u64(insert, 1, orders[i])
+        sqlite_bind_u64(insert, 2, customers[i])
+        sqlite_bind_str(insert, 3, status)
+        sqlite_bind_u64(insert, 4, cents[i])
+        assert(sqlite_execute(insert) == 1, "expected one inserted row")
+        sqlite_reset(insert)
+    }
 }
+sqlite_commit(db)
+
+// Prove that a cancelled update does not affect the committed report.
+sqlite_begin(db)
+let changed = sqlite_exec0(db, "UPDATE aevrix_demo_orders SET amount_cents = 0 WHERE order_id = 101")
+assert(changed == 1, "expected one updated row")
+sqlite_rollback(db)
+
+// Stream the aggregate rows and read typed integer columns.
+if true {
+    let report = sqlite_prepare(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id")
+    sqlite_bind_str(report, 1, "paid")
+    while sqlite_step(report) {
+        print("Customer:", sqlite_column_u64(report, 0), "paid cents:", sqlite_column_u64(report, 1))
+    }
+}
+print("Paid order count:", sqlite_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))

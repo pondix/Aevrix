@@ -1,5 +1,11 @@
 # Aevrix change log
 
+## Database documentation and tutorial refresh
+
+- Replaced trivial connector round trips in public tutorials with reproducible sales-reporting examples, a transactional SQLite workload, and read-only MongoDB/Redis reporting.
+- Added explicit schema/data fixtures, expected outputs, vendor placeholder syntax and compile-only/live-test scope.
+- Synchronized source-derived Wiki and reference. No compiler or runtime changes.
+
 ## Low-cardinality sorting, byte-string operations and fairer benchmarking
 
 - Reconstruct unsigned keys directly from a bounded histogram when all differing bits are confined to one radix byte, skipping random swaps.

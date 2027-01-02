@@ -19,7 +19,7 @@ On Windows PowerShell set `$env:AEVRIX_AI_MODEL = 'MODEL'` and output to `build/
 
 Requires an installed Ollama chat model and running service. Replace MODEL with the installed model; AEVRIX_AI_ENDPOINT optionally selects a trusted full /api/chat URL.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/ai_chat.aev`
 
@@ -59,7 +59,7 @@ A model-generated answer; wording varies.
 
 Set AEVRIX_AI_ENDPOINT to the full HTTPS chat-completions endpoint, AEVRIX_AI_MODEL to a permitted model and securely configure AEVRIX_AI_API_KEY.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/ai_compatible.aev`
 
@@ -96,7 +96,7 @@ A model-generated answer; wording varies.
 
 Requires Ollama and a compatible embedding model. Replace MODEL with the installed embedding model. Prints dimension and Euclidean norm.
 
-**Requires external service; compile-checked, live run not verified.**
+**Requires the documented external service; compile-checked, live execution of this tutorial not verified.**
 
 File: `examples/ai_embeddings.aev`
 

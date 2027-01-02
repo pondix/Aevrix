@@ -41,18 +41,18 @@ The catalog has 35 tutorials. Every tutorial page contains real Aevrix source, p
 
 | Tutorial | Source | Environment |
 | --- | --- | --- |
-| SQLite persistent file | [`examples/database.aev`](https://github.com/pondix/Aevrix/blob/main/examples/database.aev) | Local |
+| SQLite: transactional order processing | [`examples/database.aev`](https://github.com/pondix/Aevrix/blob/main/examples/database.aev) | Local |
 | SQLite transactions | [`examples/transactions.aev`](https://github.com/pondix/Aevrix/blob/main/examples/transactions.aev) | Local |
 | SQLite prepared statements and typed parameters | [`examples/prepared.aev`](https://github.com/pondix/Aevrix/blob/main/examples/prepared.aev) | Local |
-| MySQL: parameterized SELECT | [`examples/tutorials/mysql.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/mysql.aev) | External service |
-| MariaDB: parameterized SELECT | [`examples/tutorials/mariadb.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/mariadb.aev) | External service |
-| PostgreSQL: parameterized SELECT | [`examples/tutorials/postgresql.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/postgresql.aev) | External service |
-| SQL Server through ODBC | [`examples/tutorials/sqlserver.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/sqlserver.aev) | External service |
-| Generic ODBC | [`examples/tutorials/odbc.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/odbc.aev) | External service |
-| Oracle | [`examples/tutorials/oracle.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/oracle.aev) | External service |
-| ClickHouse | [`examples/tutorials/clickhouse.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/clickhouse.aev) | External service |
-| MongoDB ping | [`examples/tutorials/mongodb.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/mongodb.aev) | External service |
-| Redis ping | [`examples/tutorials/redis.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/redis.aev) | External service |
+| MySQL: streaming customer sales | [`examples/tutorials/mysql.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/mysql.aev) | External service |
+| MariaDB: grouped revenue and connection reuse | [`examples/tutorials/mariadb.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/mariadb.aev) | External service |
+| PostgreSQL: native streaming report | [`examples/tutorials/postgresql.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/postgresql.aev) | External service |
+| SQL Server: bound revenue aggregate | [`examples/tutorials/sqlserver.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/sqlserver.aev) | External service |
+| Generic ODBC: read-only aggregate | [`examples/tutorials/odbc.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/odbc.aev) | External service |
+| Oracle: parameterized revenue calculation | [`examples/tutorials/oracle.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/oracle.aev) | External service |
+| ClickHouse: columnar revenue aggregation | [`examples/tutorials/clickhouse.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/clickhouse.aev) | External service |
+| MongoDB: count matching documents | [`examples/tutorials/mongodb.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/mongodb.aev) | External service |
+| Redis: fetch application metrics in one command | [`examples/tutorials/redis.aev`](https://github.com/pondix/Aevrix/blob/main/examples/tutorials/redis.aev) | External service |
 
 ### HTTP and web applications
 

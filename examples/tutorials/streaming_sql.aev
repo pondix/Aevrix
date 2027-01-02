@@ -1,9 +1,13 @@
-// Set AEVRIX_PG_DSN to an application-specific PostgreSQL connection string.
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
 let db = sql_open("postgres", env("AEVRIX_PG_DSN"))
+sql_begin(db)
 if true {
-    let rows = sql_query2(db, "SELECT $1::text, $2::text", "Aevrix", "native")
-    while sql_step(rows) {
-        print(sql_text(rows, 0), sql_text(rows, 1))
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = $1 GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
     }
 }
-print(sql_scalar2(db, "SELECT $1::text || $2::text", "same ", "connection"))
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = $1", "paid"))
+sql_commit(db)

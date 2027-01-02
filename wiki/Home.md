@@ -52,7 +52,7 @@ Output: `55`.
 
 ## Qualification
 
-All eleven executed jobs passed for compiler revision [378c86c](https://github.com/pondix/Aevrix/commit/378c86c65ec99c7638bb00a25df32c2b43039bb7), covering six native OS/CPU combinations and five live integration jobs. See [measured evidence](Performance-Evidence) and [release qualification](Release-Qualification) for commit-specific scope and the separate formal promotion gate.
+All eleven executed jobs passed for compiler revision [2585a59](https://github.com/pondix/Aevrix/commit/2585a599d2ccfb7fa9dc80bd01ce408692ef9030) in [run 53346818225](https://github.com/pondix/Aevrix/actions/runs/53346818225), covering six native OS/CPU combinations and five live integration jobs. This tutorial refresh changes examples and documentation, not the compiler or runtime; the refreshed source must have its own CI result. See [measured evidence](Performance-Evidence) and [release qualification](Release-Qualification) for commit-specific scope and the separate formal promotion gate.
 
 ## Handbook contents
 

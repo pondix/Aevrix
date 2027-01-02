@@ -2,7 +2,7 @@
 
 ## What a successful check means
 
-[Qualification run #18](https://github.com/pondix/Aevrix/actions/runs/53263002033) passed eleven executed jobs for `378c86c`: six real OS/CPU combinations and five live integration jobs. The Linux x86-64 suite ran 223 regressions with zero skips, ASan/UBSan and LeakSanitizer. The promotion job did not run. See all details and measurements in [Performance evidence](Performance-Evidence).
+[Qualification run 53346818225](https://github.com/pondix/Aevrix/actions/runs/53346818225) passed eleven executed jobs for `2585a59`: six real OS/CPU combinations and five live integration jobs. The Linux x86-64 suite ran 228 regressions with zero skips, ASan/UBSan and LeakSanitizer; Apple Silicon passed 228 regressions, ASan/UBSan and six C comparisons. Apple toolchain leak detection was unsupported. The tutorial update leaves compiler/runtime unchanged but is separately qualified. The promotion job did not run. See all details and measurements in [Performance evidence](Performance-Evidence).
 
 A successful local run verifies your actual host and configured checks. It is not a global GA approval. Source digests, toolchains and test artifacts are commit-specific.
 

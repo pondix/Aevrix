@@ -24,18 +24,18 @@ Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program l
 | Map across arrays with fused kernels | [`array_pipeline.aev`](array_pipeline.aev) |
 | Compose reusable maps into one traversal | [`composed_pipeline.aev`](composed_pipeline.aev) |
 | Reduction and native kernel interop | [`hybrid.aev`](hybrid.aev) |
-| SQLite persistent file | [`database.aev`](database.aev) |
+| SQLite: transactional order processing | [`database.aev`](database.aev) |
 | SQLite transactions | [`transactions.aev`](transactions.aev) |
 | SQLite prepared statements and typed parameters | [`prepared.aev`](prepared.aev) |
-| MySQL: parameterized SELECT | [`tutorials/mysql.aev`](tutorials/mysql.aev) |
-| MariaDB: parameterized SELECT | [`tutorials/mariadb.aev`](tutorials/mariadb.aev) |
-| PostgreSQL: parameterized SELECT | [`tutorials/postgresql.aev`](tutorials/postgresql.aev) |
-| SQL Server through ODBC | [`tutorials/sqlserver.aev`](tutorials/sqlserver.aev) |
-| Generic ODBC | [`tutorials/odbc.aev`](tutorials/odbc.aev) |
-| Oracle | [`tutorials/oracle.aev`](tutorials/oracle.aev) |
-| ClickHouse | [`tutorials/clickhouse.aev`](tutorials/clickhouse.aev) |
-| MongoDB ping | [`tutorials/mongodb.aev`](tutorials/mongodb.aev) |
-| Redis ping | [`tutorials/redis.aev`](tutorials/redis.aev) |
+| MySQL: streaming customer sales | [`tutorials/mysql.aev`](tutorials/mysql.aev) |
+| MariaDB: grouped revenue and connection reuse | [`tutorials/mariadb.aev`](tutorials/mariadb.aev) |
+| PostgreSQL: native streaming report | [`tutorials/postgresql.aev`](tutorials/postgresql.aev) |
+| SQL Server: bound revenue aggregate | [`tutorials/sqlserver.aev`](tutorials/sqlserver.aev) |
+| Generic ODBC: read-only aggregate | [`tutorials/odbc.aev`](tutorials/odbc.aev) |
+| Oracle: parameterized revenue calculation | [`tutorials/oracle.aev`](tutorials/oracle.aev) |
+| ClickHouse: columnar revenue aggregation | [`tutorials/clickhouse.aev`](tutorials/clickhouse.aev) |
+| MongoDB: count matching documents | [`tutorials/mongodb.aev`](tutorials/mongodb.aev) |
+| Redis: fetch application metrics in one command | [`tutorials/redis.aev`](tutorials/redis.aev) |
 | Call a JSON HTTP endpoint | [`tutorials/http.aev`](tutorials/http.aev) |
 | Native CGI web application | [`web.aev`](web.aev) |
 | Local Ollama chat | [`ai_chat.aev`](ai_chat.aev) |

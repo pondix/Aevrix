@@ -96,7 +96,11 @@ The baseline is the native compiler from [c1b2839](https://github.com/pondix/Aev
 
 The sort tests use one million keys; the byte-specific workload has only one varying byte. Repetition and replacement use five million repetitions (replacement input is ten million bytes). Full-range sort is effectively unchanged in this run. Q1–Q3 is dispersion, not confidence. [Raw runtime measurements](https://github.com/pondix/Aevrix/blob/main/bench/byte-optimizations-linux-x86_64.json).
 
-The same candidate passed 228 regression tests, documentation, ASan/UBSan and six aligned C comparisons. LeakSanitizer was unavailable in the traced environment; local qualification was partial. Tested source digest before this evidence-only documentation update: `fd2c674fa64aceddcaccaaff4174e8434c4cbf6c6a9470935b3485e870827564`. [Raw aligned kernel comparisons](https://github.com/pondix/Aevrix/blob/main/bench/aligned-kernels-linux-x86_64.json). New Apple Silicon and production qualification remain required.
+The same candidate passed 228 regression tests, documentation, ASan/UBSan and six aligned C comparisons. LeakSanitizer was unavailable in the traced environment; local qualification was partial. Tested source digest before this evidence-only documentation update: `fd2c674fa64aceddcaccaaff4174e8434c4cbf6c6a9470935b3485e870827564`. [Raw aligned kernel comparisons](https://github.com/pondix/Aevrix/blob/main/bench/aligned-kernels-linux-x86_64.json). Subsequent native CI for compiler commit 2585a59 completed; formal production promotion remains required.
+
+## Native CI on the byte-local compiler revision
+
+[Run 53346818225](https://github.com/pondix/Aevrix/actions/runs/53346818225) completed successfully for [2585a59](https://github.com/pondix/Aevrix/commit/2585a599d2ccfb7fa9dc80bd01ce408692ef9030). All eleven executed jobs passed, including Linux x86-64 with required LeakSanitizer and the Apple Silicon macOS ARM64 job (228 regression tests, no skips, ASan/UBSan and six C comparisons). Apple LeakSanitizer reported unsupported_toolchain; Linux reported passed. The promotion job was skipped. The updated database tutorial examples are a documentation/example revision; no compiler or runtime files change. This evidence is not a new Apple M3 benchmark result or a GA promotion.
 
 ## Reproduce on your machine
 

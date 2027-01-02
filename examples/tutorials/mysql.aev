@@ -1,2 +1,13 @@
-// Supply a database name and native MySQL credentials through the environment.
-print(db_scalar("mysql", env("APP_DB_NAME"), "SELECT ?", "Hello"))
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
+let db = sql_open("mysql", env("APP_DB_NAME"))
+sql_begin(db)
+if true {
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = ? GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
+    }
+}
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = ?", "paid"))
+sql_commit(db)

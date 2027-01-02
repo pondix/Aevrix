@@ -21,6 +21,7 @@ PAGE_MAP = {
     'AI-AND-DEPLOYMENT.md': 'Web-and-Deployment',
     'AI-CODING.md': 'AI-Coding',
     'DISTRIBUTED-COMPUTE.md': 'Distributed-Compute',
+    'DATABASE-FIXTURES.md': 'Database-Examples#database-tutorial-fixture-data',
     'EXAMPLES.md': 'Examples-Index',
     'EXAMPLE-VERIFICATION.md': 'Release-Qualification',
     'LANGUAGE-REFERENCE.md': 'Language-Reference',
@@ -41,6 +42,8 @@ def wiki_markdown(text):
         name, sep, frag = match.group(1).partition('#')
         if name in PAGE_MAP:
             return '](' + PAGE_MAP[name] + sep + frag + ')'
+        if name == 'examples/Database-Examples.md':
+            return '](Database-Examples' + sep + frag + ')'
         if name.startswith('../'):
             return '](' + GITHUB + '/blob/main/' + name[3:] + sep + frag + ')'
         return match.group(0)
@@ -150,7 +153,7 @@ Output: `55`.
 
 ## Qualification
 
-All eleven executed jobs passed for compiler revision [378c86c]({GITHUB}/commit/378c86c65ec99c7638bb00a25df32c2b43039bb7), covering six native OS/CPU combinations and five live integration jobs. See [measured evidence](Performance-Evidence) and [release qualification](Release-Qualification) for commit-specific scope and the separate formal promotion gate.
+All eleven executed jobs passed for compiler revision [2585a59]({GITHUB}/commit/2585a599d2ccfb7fa9dc80bd01ce408692ef9030) in [run 53346818225]({GITHUB}/actions/runs/53346818225), covering six native OS/CPU combinations and five live integration jobs. This tutorial refresh changes examples and documentation, not the compiler or runtime; the refreshed source must have its own CI result. See [measured evidence](Performance-Evidence) and [release qualification](Release-Qualification) for commit-specific scope and the separate formal promotion gate.
 
 ## Handbook contents
 
@@ -368,7 +371,7 @@ The generated executable contains only the required native runtime modules and d
 Explore [runtime semantics](Runtime-and-Safety), [native kernels](Kernels-and-Interop) and [direct LLVM](Performance-Backend) for the corresponding contracts.''','[Compiler CLI](Compiler-CLI) · [Contributing](Contributing)',None)
     pages['Release-Qualification'] = chapter('Test, qualification and release process',f'''## What a successful check means
 
-[Qualification run #18]({GITHUB}/actions/runs/53263002033) passed eleven executed jobs for `378c86c`: six real OS/CPU combinations and five live integration jobs. The Linux x86-64 suite ran 223 regressions with zero skips, ASan/UBSan and LeakSanitizer. The promotion job did not run. See all details and measurements in [Performance evidence](Performance-Evidence).
+[Qualification run 53346818225]({GITHUB}/actions/runs/53346818225) passed eleven executed jobs for `2585a59`: six real OS/CPU combinations and five live integration jobs. The Linux x86-64 suite ran 228 regressions with zero skips, ASan/UBSan and LeakSanitizer; Apple Silicon passed 228 regressions, ASan/UBSan and six C comparisons. Apple toolchain leak detection was unsupported. The tutorial update leaves compiler/runtime unchanged but is separately qualified. The promotion job did not run. See all details and measurements in [Performance evidence](Performance-Evidence).
 
 A successful local run verifies your actual host and configured checks. It is not a global GA approval. Source digests, toolchains and test artifacts are commit-specific.
 

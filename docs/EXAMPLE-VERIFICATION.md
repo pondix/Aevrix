@@ -1,8 +1,8 @@
 # Tutorial verification
 
-Historical Linux x86_64 example verification: 34 examples compiled; 22 local execution outputs passed; 12 external-service tutorials compiled.
+Local Linux x86_64 check for the database tutorial refresh: 35 examples compiled, 23 local execution outputs passed, 12 external-service tutorials compiled. The new SQLite transactional sales workload was executed against a fresh database and its grouped customer totals, rollback and paid-order count passed. The external fixture tutorials were not executed against live servers in this run. Prior live connector CI tests connection and parameter round trips; those are not live certifications of the new tutorial queries.
 
-Source digest: `3316aa54276853d3f931e99708708d3c7007ce802980b5dea3a134cd2d7f20cb`.
+Source digest: `20c7778e831efeda5d39ea9e7d28b7e34d61624232da1ee15ea02d18d8078613`.
 
 ```text
 hello: compiled and output verified
@@ -21,6 +21,7 @@ numbers: compiled and output verified
 json: compiled and output verified
 files: compiled and output verified
 pipeline: compiled and output verified
+composed: compiled and output verified
 aggregate: compiled and output verified
 sqlite: compiled and output verified
 transactions: compiled and output verified
@@ -39,5 +40,5 @@ web: compiled and output verified
 chat: compiled; external service not run
 compatible: compiled; external service not run
 embeddings: compiled; external service not run
-34 compiled; 22 local execution outputs passed; 12 external-service tutorials compile-only.
+35 compiled; 23 local execution outputs passed; 12 external-service tutorials compile-only.
 ```

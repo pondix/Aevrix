@@ -73,15 +73,22 @@ Use a binding statement (not a nested expression) for `try`. This is explicit ty
 
 `sql_open` returns a managed native PostgreSQL, MySQL or MariaDB connection; reuse it across statements. `sql_query*` returns a forward-only row cursor, using libpq single-row mode and the MySQL/MariaDB unbuffered result API. It supports text parameters and NULL inspection without loading an entire result into Aevrix memory.
 
+Load the [disposable order fixtures](Database-Examples#database-tutorial-fixture-data) first. This read-only report streams a grouped query and then reuses the same connection for the order count.
+
 ```aevrix
+// Read-only sales reporting. Load the documented demo fixtures in a test database first.
 let db = sql_open("postgres", env("AEVRIX_PG_DSN"))
+sql_begin(db)
 if true {
-    let rows = sql_query2(db, "SELECT $1::text, $2::text", "one", "two")
-    while sql_step(rows) {
-        print(sql_text(rows, 0), sql_text(rows, 1))
+    let report = sql_query(db, "SELECT customer_id, SUM(amount_cents) FROM aevrix_demo_orders WHERE status = $1 GROUP BY customer_id ORDER BY customer_id", "paid")
+    while sql_step(report) {
+        if !sql_is_null(report, 1) {
+            print("Customer:", sql_text(report, 0), "paid cents:", sql_text(report, 1))
+        }
     }
 }
-print(sql_scalar2(db, "SELECT $1::text || $2::text", "same ", "connection"))
+print("Paid order count:", sql_scalar(db, "SELECT COUNT(*) FROM aevrix_demo_orders WHERE status = $1", "paid"))
+sql_commit(db)
 ```
 
 For MySQL or MariaDB, configure `AEVRIX_MYSQL_HOST`, `AEVRIX_MYSQL_PORT`, `AEVRIX_MYSQL_USER`, `AEVRIX_MYSQL_PASSWORD` and supply the database name instead of a PostgreSQL DSN. Use `?` placeholders. The MySQL server prepares the SQL and receives hex-encoded text values in separate session variables, never interpolated into the SQL.
@@ -98,16 +105,7 @@ For MySQL or MariaDB, configure `AEVRIX_MYSQL_HOST`, `AEVRIX_MYSQL_PORT`, `AEVRI
 | `sql_is_null(rows, column) -> bool` | NULL check |
 | `sql_text(rows, column) -> str` | Copy text result at zero-based index |
 
-Example using PostgreSQL:
-
-```aevrix
-let db = sql_open("postgres", env("AEVRIX_PG_DSN"))
-sql_begin(db)
-print(sql_scalar4(db, "SELECT $1::text || $2::text || $3::text || $4::text", "a", "b", "c", "d"))
-sql_commit(db)
-```
-
-Output: `abcd`. Use `sql_rollback(db)` instead of commit to discard the transaction. The helpers reject nested transactions, commit or rollback without a matching begin, and transaction changes while a cursor is active. Closing the final session reference disconnects; the server rolls back an unfinished transaction. Do not mix these helpers with raw transaction-control SQL or statements that implicitly commit (for example MySQL DDL): the helper tracks explicit API calls, not arbitrary server-side transaction state. SQL failures remain fatal runtime diagnostics.
+For explicit transactions, use sql_begin, sql_commit and sql_rollback as demonstrated above; use rollback instead of commit to discard changes. The example prints the grouped customer totals and paid order count from the fixture. The helpers reject nested transactions, commit or rollback without a matching begin, and transaction changes while a cursor is active. Closing the final session reference disconnects; the server rolls back an unfinished transaction. Do not mix these helpers with raw transaction-control SQL or statements that implicitly commit (for example MySQL DDL): the helper tracks explicit API calls, not arbitrary server-side transaction state. SQL failures remain fatal runtime diagnostics.
 
 A cursor retains its connection. Its scope must end before issuing another command on that connection, as shown above. Early release drains/discards the unfinished result; this and the native client operations can block. Use a single owning application thread, native client connection deadlines and explicit transaction boundaries as appropriate. These APIs are persistent sessions, not an automatic connection pool. SQLite retains its separate typed prepared-statement API; other connectors retain their existing one-shot APIs. Set client library overrides to absolute paths if necessary. PostgreSQL uses `AEVRIX_POSTGRES_LIBRARY`; MySQL/MariaDB use `AEVRIX_MYSQL_LIBRARY`.
 

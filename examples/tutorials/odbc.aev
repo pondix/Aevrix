@@ -1,2 +1,3 @@
-// This query assumes the DSN supports SELECT without FROM.
-print(db_scalar("odbc", env("APP_ODBC"), "SELECT ?", "Hello"))
+// Read-only report against the documented fixture table.
+let total = db_scalar("odbc", env("APP_ODBC"), "SELECT COALESCE(SUM(amount_cents), 0) FROM aevrix_demo_orders WHERE status = ?", "paid")
+print("Paid revenue cents:", total)
