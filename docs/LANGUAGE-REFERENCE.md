@@ -291,7 +291,7 @@ The standard library includes a broad set of native APIs. The complete signature
 
 ### Strings and text
 
-Strings are NUL-free byte strings. Positions and lengths are bytes; case conversion and whitespace trimming are ASCII-only. Slice and repeat bounds are checked. Search returns UINT64_MAX when absent. Replacement is nonoverlapping and rejects an empty pattern.
+Strings are NUL-free byte strings. Positions and lengths are bytes; case conversion and whitespace trimming are ASCII-only. Slice and repeat bounds are checked. Search returns UINT64_MAX when absent. Replacement is nonoverlapping and rejects an empty pattern. Single-byte repetition and one-byte-to-one-byte replacement use specialized linear writes into a managed destination.
 
 <div class="table-scroll">
 
@@ -350,7 +350,7 @@ Integer conversions reject overflow. Float-to-integer truncates toward zero afte
 
 A half-open range such as `for i in 0..len(values)` (or `range(len(values))`) over an immutable array descriptor proves that the direct `values[i]` index is valid. Both reads and writes can lower to direct access inside that specific loop; the same array's elements remain mutable. Mutable descriptors, different arrays, computed indices such as `i+1`, and arbitrary indices retain their normal runtime checks.
 
-Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Unsigned sorting uses allocation-free MSD radix partitioning for arrays of at least 1,024 elements and typed introsort for smaller spans; f64 uses typed introsort. Introsort has bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
+Fill and sort mutate the referenced array; clone and slice allocate independent managed buffers. Search expects sorted ascending u64s and returns the first matching index or UINT64_MAX. Lower and upper bounds return insertion positions in the range [0, length]: the first index with value >= or > the search key, respectively. Unsigned sorting uses allocation-free MSD radix partitioning for arrays of at least 1,024 elements and typed introsort for smaller spans; f64 uses typed introsort. For a large span whose keys differ in only one byte, the unsigned sorter reconstructs values from the histogram, preserving the remaining bytes exactly. Introsort has bounded recursion and heapsort fallback. Sum u64 wraps, strict f64 accumulation is sequential, and dot checks equal lengths. f64 sort requires all elements finite.
 
 <div class="table-scroll">
 
@@ -1353,7 +1353,7 @@ Backend: cc (Debian 14.2.0-19) 14.2.0 · x86_64 · strict flags: `-std=c11 -O3 -
 
     python3 bench/run.py --rows 5000000 --rounds 11 --json build/benchmark.json
 
-Use `--portable` to disable host-specific instruction flags. The release includes the full benchmark C source, Aevrix sources, benchmark runner, checksums and machine-specific results. For repeatability, avoid simultaneous workloads and run multiple trials on the same machine. The benchmark runner requires enough RAM for the selected row count.
+Use `--portable` to disable host-specific instruction flags. C parallel variants default to the platform full-cap dispatch threshold (65,536 rows per worker on macOS/Windows, 262,144 elsewhere). Override with `--c-min-rows 1048576` to reproduce the historical policy. Adaptive Aevrix may use fewer workers. The release includes the full benchmark C source, Aevrix sources, benchmark runner, checksums and machine-specific results. For repeatability, avoid simultaneous workloads and run multiple trials on the same machine. The benchmark runner requires enough RAM for the selected row count.
 
 ### Optimization controls
 

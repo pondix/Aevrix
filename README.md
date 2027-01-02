@@ -53,7 +53,7 @@ kernel mask(v: u64[], r: u64[], wanted: u64) -> u64[] => select(r == wanted, v, 
 kernel total(p: u64[], q: u64[], r: u64[], wanted: u64) -> u64 => sum(mask(revenue(p, q), r, wanted))
 ```
 
-Compose earlier vector-returning map declarations into one checked native map or reduction. The compiler inlines the element expressions into one traversal without intermediate arrays, using the C11 or direct LLVM backend. See [composition and examples](docs/LANGUAGE-REFERENCE.md#compose-reusable-maps). Large unsigned arrays use in-place radix partitioning, while indexed loops over an immutable descriptor's exact length can eliminate provably redundant bounds checks.
+Compose earlier vector-returning map declarations into one checked native map or reduction. The compiler inlines the element expressions into one traversal without intermediate arrays, using the C11 or direct LLVM backend. See [composition and examples](docs/LANGUAGE-REFERENCE.md#compose-reusable-maps). Large unsigned arrays use in-place radix partitioning with direct histogram reconstruction for byte-local key spans, while indexed loops over an immutable descriptor's exact length can eliminate provably redundant bounds checks.
 
 ## Faster development builds
 

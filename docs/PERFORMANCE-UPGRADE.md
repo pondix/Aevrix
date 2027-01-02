@@ -46,3 +46,16 @@ The earlier measurement receipt is [bench/upgrade-comparison.json](../bench/upgr
 The previous kernel benchmarks remain historical comparisons against equivalent C
 workloads. Cross-platform and live-service qualification is tracked separately
 in [tests/qualification.json](../tests/qualification.json).
+
+
+## Byte-local radix and string specializations
+
+For a radix span whose keys differ only in one byte, emit exact sorted keys from the histogram instead of permuting them. This preserves the other 56 bits, uses bounded stack storage and requires no managed scratch array. A one-byte repeat uses a bulk fill; one-byte-to-one-byte replacement writes each byte once after measuring the input length. No safety or floating-point contract is changed.
+
+Compare a trusted preserved compiler on the same host:
+
+```sh
+python3 bench/compare_upgrade.py --before /path/to/old/aevc --after bin/aevc --iterations 5000000 --sort-rows 1000000 --rounds 21 --only u64_sort_byte single_byte_repeat single_byte_replace --json build/byte-optimizations.json
+```
+
+These workloads test specific optimizations, not whole-language or C superiority.

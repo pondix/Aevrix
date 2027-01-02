@@ -1,5 +1,13 @@
 # Aevrix change log
 
+## Low-cardinality sorting, byte-string operations and fairer benchmarking
+
+- Reconstruct unsigned keys directly from a bounded histogram when all differing bits are confined to one radix byte, skipping random swaps.
+- Specialize single-byte repetition and equal-length one-byte replacement; preserve managed allocation and exact byte-string semantics.
+- Align the C full-worker dispatch threshold with the platform and worker cap, expose `--c-min-rows` and record it in reports.
+- Extend paired runtime measurements with targeted workloads, binary identities and dispersion.
+
+
 ## Composable kernels and runtime performance
 
 - Inline earlier vector-returning kernel expressions into later maps and reductions on both C and LLVM paths; validate shape, types and bounded graph expansion.

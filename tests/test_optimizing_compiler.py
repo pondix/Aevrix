@@ -135,6 +135,11 @@ for n in [0,1,2,3,7,8,9,1023,32769] {
     if n>0 {assert(str_slice(repeated,5*n-5,5)=="Abcd!")}
 }
 assert(str_repeat("",1000)=="")
+assert(str_repeat("x",8193)==str_repeat("xx",4096)+"x")
+assert(str_replace("ababa","a","z")=="zbzbz")
+assert(str_replace("ababa","a","a")=="ababa")
+assert(str_replace("abc","q","x")=="abc")
+assert(str_replace("","a","b")=="")
 assert(str_replace("ababa","a","xyz")=="xyzbxyzbxyz")
 assert(str_replace("abc","b","")=="ac")
 assert(str_slice("abcdef",3,0)=="")
@@ -161,6 +166,7 @@ for i in 0..len(a) {
     else if mode==3 {a[i]=n-i}
     else if mode==4 {a[i]=18446744073709551615}
     else if mode==5 {a[i]=18446744073709551360+(state%256)}
+    else if mode==7 {a[i]=18446744073709551615-((state%256)*256)}
     else { a[i]=select_dummy(i) }
 }
 let live=memory_live()
@@ -172,11 +178,11 @@ for value in a { print(value) }
         exe=self.d/('sort.exe' if sys.platform=='win32' else 'sort')
         self.invoke('build',p,'-o',exe,'--release')
         for n in (1023,1024,1025,8193,70001):
-            for mode in range(7):
+            for mode in range(8):
                 state=1234567;expected=[]
                 for i in range(n):
                     state=(state*6364136223846793005+1)&MASK
-                    expected.append([state,state%7,i,n-i,MASK,MASK-255+(state%256),MASK if i%2 else 0][mode])
+                    expected.append([state,state%7,i,n-i,MASK,MASK-255+(state%256),MASK if i%2 else 0,MASK-((state%256)*256)][mode])
                 r=subprocess.run([str(exe),str(n),str(mode)],capture_output=True,text=True,timeout=40)
                 self.assertEqual(r.returncode,0,r.stderr)
                 self.assertEqual(list(map(int,r.stdout.split())),sorted(expected),(n,mode))

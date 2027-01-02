@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare two actual native Aevrix compilers, same host, sources, flags and checksums."""
-import argparse,json,os,platform,random,statistics,subprocess,tempfile,time
+import argparse,hashlib,json,os,platform,random,statistics,subprocess,tempfile,time
 from pathlib import Path
 MASK=(1<<64)-1
 WORKLOADS={
@@ -56,21 +56,33 @@ fn main()->void {
  for(i in range(0,n)){if(a[i]<prev){print("invalid sort");return;}prev=a[i];checksum=checksum*31+a[i];}
  print(checksum);print(elapsed);
 }'''}
+# Same sources, flags, and outputs with the baseline and candidate.
+WORKLOADS['u64_sort_byte']=WORKLOADS['u64_sort'].replace('a[i]=state;', 'a[i]=18446744073709551615-((state%256)*256);')
+WORKLOADS['single_byte_repeat']=WORKLOADS['repeated_text'].replace('"Aevrix!"','"x"').replace('7*n','n')
+WORKLOADS['single_byte_replace']= """fn main()->void{
+ let n=parse_u64(arg(1));let text=str_repeat("ab",n);
+ let start=monotonic_ns();let result=str_replace(text,"a","z");let elapsed=monotonic_ns()-start;
+ assert(result==str_repeat("zb",n));
+ print(len(result));print(elapsed);
+}"""
 def run(cmd):return subprocess.run([str(x) for x in cmd],check=True,capture_output=True,text=True,timeout=180)
 def median(xs):return round(statistics.median(xs),6)
 def metric(samples):
     a=median(samples['before']);b=median(samples['after'])
-    return {'before_ms':a,'after_ms':b,'speedup':round(a/b,3),'samples':samples}
+    ratios=[x/y for x,y in zip(samples['before'],samples['after'])]
+    return {'before_ms':a,'after_ms':b,'speedup':round(a/b,3),'paired_median_speedup':statistics.median(ratios),'paired_q1_q3':statistics.quantiles(ratios,n=4,method='inclusive')[::2],'samples':samples}
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--before',required=True,type=Path);p.add_argument('--after',required=True,type=Path)
     p.add_argument('--iterations',type=int,default=5_000_000);p.add_argument('--sort-rows',type=int,default=500_000);p.add_argument('--rounds',type=int,default=9);p.add_argument('--json',type=Path,required=True)
+    p.add_argument('--only',nargs='+',choices=list(WORKLOADS),help='time only the named runtime workloads; omit for full runtime and build suite')
     a=p.parse_args();assert a.rounds>=3 and a.iterations>0 and a.sort_rows>0
     compilers={'before':a.before.resolve(),'after':a.after.resolve()}
     rng=random.Random(1933);results={}
     with tempfile.TemporaryDirectory() as td:
         d=Path(td);suffix='.exe' if os.name=='nt' else ''
         for name,src in WORKLOADS.items():
-            f=d/(name+'.aev');f.write_text(src);exes={};n=a.sort_rows if name=='u64_sort' else a.iterations
+            if a.only and name not in a.only:continue
+            f=d/(name+'.aev');f.write_text(src);exes={};n=a.sort_rows if name.startswith('u64_sort') else a.iterations
             for key,compiler in compilers.items():
                 exe=d/(name+'-'+key+suffix);run([compiler,'build',f,'-o',exe,'--release']);exes[key]=exe
             outputs={k:run([e,n]).stdout.split() for k,e in exes.items()}
@@ -85,7 +97,7 @@ def main():
                     samples[key].append(int(out[1])/1e6)
             results[name]={**metric(samples),'items':n,'checksum':outputs['before'][0]}
             print(name,results[name]['speedup'],flush=True)
-        for label,src in {'hello_build':'fn main()->void{print("hello");}','numerical_build':WORKLOADS['unsigned_arithmetic']}.items():
+        for label,src in ({'hello_build':'fn main()->void{print("hello");}','numerical_build':WORKLOADS['unsigned_arithmetic']} if not a.only else {}).items():
             f=d/(label+'.aev');f.write_text(src);samples={k:[] for k in compilers};sizes={}
             for _ in range(max(3,a.rounds//2)):
                 order=list(compilers);rng.shuffle(order)
@@ -94,7 +106,7 @@ def main():
                     run([compilers[key],'build',f,'-o',exe,'--release'])
                     samples[key].append((time.perf_counter_ns()-start)/1e6);sizes[key]=exe.stat().st_size
             results[label]={**metric(samples),'binary_bytes':sizes};print(label,results[label]['speedup'],flush=True)
-    report={'platform':platform.platform(),'machine':platform.machine(),'compiler':run([os.environ.get('CC','cc'),'--version']).stdout.splitlines()[0] if os.name!='nt' else 'native backend on Windows','rounds':a.rounds,'results':results,'note':'Same compiler backend and --release flags; seeded randomized timing order; medians; equality checked. Runtime timers exclude setup, output and process startup. Sort checks every element order and rolling checksum. Build timing includes full native build. No claim about other languages or platforms.'}
+    report={'platform':platform.platform(),'machine':platform.machine(),'compiler':run([os.environ.get('CC','cc'),'--version']).stdout.splitlines()[0] if os.name!='nt' else 'native backend on Windows','compiler_sha256':{k:hashlib.sha256(v.read_bytes()).hexdigest() for k,v in compilers.items()},'rounds':a.rounds,'results':results,'note':'Same compiler backend and --release flags; seeded randomized timing order; medians; equality checked. Runtime timers exclude setup, output and process startup. Sort checks every element order and rolling checksum. Build timing includes full native build. No claim about other languages or platforms.'}
     a.json.parent.mkdir(parents=True,exist_ok=True);a.json.write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps({k:{'before_ms':v['before_ms'],'after_ms':v['after_ms'],'speedup':v['speedup']} for k,v in results.items()},indent=2))
 if __name__=='__main__':main()

@@ -64,6 +64,13 @@ fn main() -> void {
             state=state*6364136223846793005+1
             a[i]=state
         }
+        let narrow=array_u64(n)
+        for i in 0..len(narrow) { narrow[i]=18446744073709551615-((i%256)*256) }
+        let narrow_sum=sum(narrow)
+        sort(narrow)
+        assert(sum(narrow)==narrow_sum)
+        for i in 1..len(narrow) { assert(narrow[i]>=narrow[i-1]) }
+        assert(str_replace(str_repeat("a",8193),"a","z")==str_repeat("z",8193))
         let total=sum(a)
         let live=memory_live()
         sort(a)

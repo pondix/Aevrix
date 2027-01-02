@@ -42,6 +42,7 @@ const char *av_str_repeat(const char *s,uint64_t count){
     size_t n=strlen(s);if(!n||!count)return av_copy("");
     if(count>(SIZE_MAX-1)/n)av_fail("string repeat overflow");
     size_t len=n*(size_t)count;char *r=av_text_overwrite(len);
+    if(n==1){memset(r,(unsigned char)*s,len);return r;}
     memcpy(r,s,n);
     // Duplicate the initialized prefix with non-overlapping copies. The
     // total bytes written are unchanged, but copy-call count is logarithmic.
@@ -53,6 +54,14 @@ const char *av_str_repeat(const char *s,uint64_t count){
 }
 const char *av_str_replace(const char *s,const char *q,const char *with){
     size_t n=strlen(s),a=strlen(q),b=strlen(with),count=0;if(!a)av_fail("empty replacement pattern");const char *p=s,*x;
+    /* Equal-length single-byte replacement needs neither a count pass
+     * nor repeated substring searches. The output size is known. */
+    if(a==1&&b==1){
+        char *r=av_text_overwrite(n);
+        unsigned char from=(unsigned char)*q,to=(unsigned char)*with;
+        for(size_t i=0;i<n;++i){unsigned char v=(unsigned char)s[i];r[i]=(char)(v==from?to:v);}
+        return r;
+    }
     while((x=strstr(p,q))){count++;p=x+a;}
     if(b>a&&count>(SIZE_MAX-n-1)/(b-a))av_fail("replacement too large");
     size_t len=b>=a?n+count*(b-a):n-count*(a-b);char *r=av_text_overwrite(len),*dst=r;p=s;
@@ -142,6 +151,19 @@ static void av_radix_u64(uint64_t *a,size_t n){
     unsigned shift=(63u-(unsigned)__builtin_clzll(diff))&~7u;
     size_t count[256]={0},next[256],end[256];
     for(size_t i=0;i<n;++i)++count[(a[i]>>shift)&255u];
+    /* If all differing bits are in this byte, reconstruct the exact
+     * keys directly from the histogram. No random cycle swaps or
+     * further recursive sorting are needed, even for a nonzero prefix. */
+    uint64_t byte_mask=UINT64_C(255)<<shift;
+    if((diff&~byte_mask)==0){
+        uint64_t common=first&~byte_mask;
+        size_t pos=0;
+        for(unsigned b=0;b<256;++b){
+            uint64_t value=common|((uint64_t)b<<shift);
+            for(size_t j=0;j<count[b];++j)a[pos++]=value;
+        }
+        return;
+    }
     size_t offset=0;
     for(unsigned b=0;b<256;++b){next[b]=offset;offset+=count[b];end[b]=offset;}
     for(unsigned b=0;b<256;++b){

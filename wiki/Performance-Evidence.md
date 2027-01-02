@@ -83,6 +83,21 @@ Sorting used 700,000 unsigned values, other application cases used one million i
 
 The six portable direct-LLVM C comparisons completed with verified outputs in 21 rounds. See [raw kernel timings](https://github.com/pondix/Aevrix/blob/main/bench/optimization-kernels-linux-x86_64.json) for variant-level samples and spreads. Local validation ran 228 tests with no skipped cases; documentation, ASan/UBSan and six C-comparison workloads passed. Required LeakSanitizer could not run in this traced execution environment (its probe explicitly reported ptrace incompatibility), so the strict local qualification status was **failed**, not an official release receipt. The source and native-target CI must be qualified independently; documentation-only evidence updates change the overall source digest.
 
+## Byte-local runtime optimization: Linux x86-64
+
+The baseline is the native compiler from [c1b2839](https://github.com/pondix/Aevrix/commit/c1b2839e3dc60d0f2894187d72c55ae5d2910d33). Candidate and baseline were built on the same host, with identical release flags; compilation and input construction are outside timed runtime intervals. Each result uses 21 randomized paired rounds. These are previous-Aevrix comparisons, not C comparisons.
+
+| Workload | Before ms | After ms | Paired speedup (Q1–Q3) |
+| --- | ---: | ---: | ---: |
+| u64 sort | 22.801 | 22.465 | 0.996× (0.934–1.063) |
+| u64 sort byte | 10.571 | 1.728 | 6.106× (5.521–7.184) |
+| single byte repeat | 1.727 | 1.496 | 1.135× (1.013–1.285) |
+| single byte replace | 110.635 | 5.696 | 18.021× (15.646–24.334) |
+
+The sort tests use one million keys; the byte-specific workload has only one varying byte. Repetition and replacement use five million repetitions (replacement input is ten million bytes). Full-range sort is effectively unchanged in this run. Q1–Q3 is dispersion, not confidence. [Raw runtime measurements](https://github.com/pondix/Aevrix/blob/main/bench/byte-optimizations-linux-x86_64.json).
+
+The same candidate passed 228 regression tests, documentation, ASan/UBSan and six aligned C comparisons. LeakSanitizer was unavailable in the traced environment; local qualification was partial. Tested source digest before this evidence-only documentation update: `fd2c674fa64aceddcaccaaff4174e8434c4cbf6c6a9470935b3485e870827564`. [Raw aligned kernel comparisons](https://github.com/pondix/Aevrix/blob/main/bench/aligned-kernels-linux-x86_64.json). New Apple Silicon and production qualification remain required.
+
 ## Reproduce on your machine
 
 From the existing source checkout, preserve its working, trusted host compiler *before* updating. Then rebuild the updated source:

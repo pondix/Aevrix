@@ -57,6 +57,9 @@ typedef HANDLE bench_thread;
 #include <pthread.h>
 typedef pthread_t bench_thread;
 #endif
+#ifndef BENCH_MIN_ROWS
+#define BENCH_MIN_ROWS 1048576u
+#endif
 #ifndef BENCH_WORKERS
 #define BENCH_WORKERS 4
 #endif
@@ -74,7 +77,7 @@ static void *rev_worker(void *arg) {
 static DWORD WINAPI rev_win(LPVOID v){rev_worker(v);return 0;}
 #endif
 int c_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,const uint64_t *r,size_t nr,uint64_t wanted,uint64_t *out){
-    if(na<1048576) return c_fused(a,na,b,nb,r,nr,wanted,out);
+    if((na<BENCH_MIN_ROWS||na<BENCH_WORKERS)) return c_fused(a,na,b,nb,r,nr,wanted,out);
     if(!out) return 1;
     if(na&&!a) return 1;
     if(nb!=na) return 2;
@@ -115,7 +118,7 @@ static void *mom_worker(void *arg) {
 static DWORD WINAPI mom_win(LPVOID v){mom_worker(v);return 0;}
 #endif
 int c_moments_parallel4(const uint64_t *a,size_t n,uint64_t *out) {
-    if(n<1048576)return c_moments_fused(a,n,out);
+    if((n<BENCH_MIN_ROWS||n<BENCH_WORKERS))return c_moments_fused(a,n,out);
     if(!out||(n&&!a))return 1;
     bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};mom_job jobs[BENCH_WORKERS];
     size_t base=n/BENCH_WORKERS,rem=n%BENCH_WORKERS,offset=0;
@@ -156,7 +159,7 @@ static void *mix_worker(void *p){mix_job *j=p;uint64_t s=0;for(size_t i=0;i<j->n
 static DWORD WINAPI mix_win(LPVOID v){mix_worker(v);return 0;}
 #endif
 int c_mix_parallel4(const uint64_t *a,size_t n,uint64_t *out){
-    if(n<1048576)return c_mix(a,n,out);
+    if((n<BENCH_MIN_ROWS||n<BENCH_WORKERS))return c_mix(a,n,out);
     if(!out||(n&&!a))return 1;
     bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};mix_job jobs[BENCH_WORKERS];
     size_t base=n/BENCH_WORKERS,rem=n%BENCH_WORKERS,offset=0;
@@ -194,7 +197,7 @@ static void *dot_worker(void *p){dot_job *j=p;double s=0;for(size_t i=0;i<j->n;i
 static DWORD WINAPI dot_win(LPVOID v){dot_worker(v);return 0;}
 #endif
 int c_dot_parallel4(const double *a,size_t na,const double *b,size_t nb,double *out) {
-    if(na<1048576)return c_dot(a,na,b,nb,out);
+    if((na<BENCH_MIN_ROWS||na<BENCH_WORKERS))return c_dot(a,na,b,nb,out);
     if(!out||(na&&!a))return 1;if(na!=nb)return 2;if(nb&&!b)return 1;
     bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};dot_job jobs[BENCH_WORKERS];
     size_t base=na/BENCH_WORKERS,rem=na%BENCH_WORKERS,offset=0;
@@ -244,7 +247,7 @@ static void *map_worker(void *p){map_job *j=p;c_map(j->a,j->n,j->b,j->n,j->out,j
 static DWORD WINAPI map_win(LPVOID v){map_worker(v);return 0;}
 #endif
 int c_map_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,uint64_t *out,size_t nout){
-    if(na<1048576)return c_map(a,na,b,nb,out,nout);
+    if((na<BENCH_MIN_ROWS||na<BENCH_WORKERS))return c_map(a,na,b,nb,out,nout);
     if(!a||!b||!out)return 1;if(na!=nb||na!=nout)return 2;
     bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};map_job jobs[BENCH_WORKERS];
     size_t base=na/BENCH_WORKERS,rem=na%BENCH_WORKERS,offset=0;
