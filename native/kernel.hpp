@@ -190,37 +190,39 @@ inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsign
         if(map)code.push_back("    if (!nout) return AV_OK;");else for(auto& [id,r]:reds)code.push_back("    "+ktype(k.nodes[id].ty)+" "+r+" = 0;");
         auto populate=[&](S dest,bool offset,S pad){for(size_t i=0;i<k.args.size();i++)code.push_back(pad+dest+".p"+num(i)+"=p"+num(i)+(k.args[i].vec&&offset?" + offset":"")+";");if(map)code.push_back(pad+dest+".out=out"+(offset?" + offset":"")+";");};
         if(parallel){
-            S th=num(threads);
-            append(code,{"    size_t active="+n+"/AV_MIN_WORKER_ROWS;","    if(active>"+th+"u) active="+th+"u;","    if (active >= "+num(adaptive_workers(k,reds,map)?std::min(threads,4u):threads)+"u) {","        "+job+" jobs["+th+"];",
-                "        size_t base="+n+"/active,rem="+n+"%active,offset=0;",
-                "        for(size_t j=0;j<active;++j) {",map?"            size_t end=(j+1)*base+((j+1)<rem?(j+1):rem);":"            jobs[j].len=base+(j<rem);"});
+            S th=num(threads),active=threads<=4?th:"active";
+            if(threads<=4)code.push_back("    if ("+n+" >= "+th+"u * AV_MIN_WORKER_ROWS) {");
+            else append(code,{"    size_t active="+n+"/AV_MIN_WORKER_ROWS;","    if(active>"+th+"u) active="+th+"u;","    if (active >= "+num(adaptive_workers(k,reds,map)?4u:threads)+"u) {"});
+            append(code,{"        "+job+" jobs["+th+"];",
+                "        size_t base="+n+"/"+active+",rem="+n+"%"+active+",offset=0;",
+                "        for(size_t j=0;j<"+active+";++j) {",map?"            size_t end=(j+1)*base+((j+1)<rem?(j+1):rem);":"            jobs[j].len=base+(j<rem);"});
             if(map)append(code,{"#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))",
                                 "            const size_t cache_line_bytes=128u;",
                                 "#else","            const size_t cache_line_bytes=64u;","#endif",
-                                "            if(j+1<active){size_t line=cache_line_bytes/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
+                                "            if(j+1<"+active+(threads<=4?"u":"")+"){size_t line=cache_line_bytes/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
                                 "            jobs[j].len=end-offset;"});
             populate("jobs[j]",true,"            ");
             append(code,{"            offset+=jobs[j].len;","        }",
                 "#if defined(__APPLE__)",
-                "        dispatch_apply_f(active, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), jobs, "+worker+"_apple);",
+                "        dispatch_apply_f("+active+", dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), jobs, "+worker+"_apple);",
                 "#elif defined(_WIN32)",
                 "        PTP_WORK work["+th+"]={NULL};",
-                "        for(size_t j=1;j<active;++j) {",
+                "        for(size_t j=1;j<"+active+";++j) {",
                 "            work[j]=CreateThreadpoolWork("+worker+"_win,&jobs[j],NULL);",
                 "            if(work[j]) SubmitThreadpoolWork(work[j]); else "+worker+"(&jobs[j]);",
                 "        }","        "+worker+"(&jobs[0]);",
-                "        for(size_t j=1;j<active;++j) if(work[j]) { WaitForThreadpoolWorkCallbacks(work[j],FALSE); CloseThreadpoolWork(work[j]); }",
+                "        for(size_t j=1;j<"+active+";++j) if(work[j]) { WaitForThreadpoolWorkCallbacks(work[j],FALSE); CloseThreadpoolWork(work[j]); }",
                 "#else",
-                "#if defined(__linux__)","        if(!av_pool_run("+worker+",jobs,sizeof("+job+"),active)) {","#endif",
+                "#if defined(__linux__)","        if(!av_pool_run("+worker+",jobs,sizeof("+job+")"+(threads<=4?"":",active")+")) {","#endif",
                 "        av_thread tids["+th+"];","        bool started["+th+"]={false};",
-                "        for(size_t j=1;j<active;++j) {",
+                "        for(size_t j=1;j<"+active+";++j) {",
                 "            if(pthread_create(&tids[j],NULL,"+worker+",&jobs[j])==0) started[j]=true; else "+worker+"(&jobs[j]);",
                 "        }","        "+worker+"(&jobs[0]);",
-                "        for(size_t j=0;j<active;++j) {",
+                "        for(size_t j=0;j<"+active+";++j) {",
                 "            if(started[j] && pthread_join(tids[j],NULL)!=0) abort();"});
             append(code,{"        }","#if defined(__linux__)","        }","#endif","#endif"});
             if(!map){
-                code.push_back("        for(size_t j=0;j<active;++j) {");
+                code.push_back("        for(size_t j=0;j<"+active+";++j) {");
                 for(auto& [id,r]:reds)code.push_back("            "+r+" += jobs[j]."+r+";");
                 append(code,{"        }","    } else {"});
             }else append(code,{"        return AV_OK;","    }"});

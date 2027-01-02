@@ -78,6 +78,9 @@ class AdaptivePerformance(unittest.TestCase):
         self.assertIn('if(active>6u) active=6u;',code)
         self.assertIn('if (active >= 4u)',code)
         self.assertIn('if (active >= 6u)',code)
+        fixed=self.d/'fixed.c';self.compiler('emit',self.src,'--threads','4','-o',fixed)
+        self.assertIn('if (n0 >= 4u * AV_MIN_WORKER_ROWS)',fixed.read_text())
+        self.assertNotIn('size_t active=n0/AV_MIN_WORKER_ROWS',fixed.read_text())
         # Native platforms have different minimum chunk lengths. Exercise
         # exact transition boundaries, growth, shrink, reuse and concurrent calls.
         unit=65536 if sys.platform in ('darwin','win32') else 262144
