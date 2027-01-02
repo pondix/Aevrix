@@ -124,7 +124,7 @@ Repeat `--context FILE.aev` for each directly or transitively imported module. T
 
 ## 8. Docker
 
-The repository includes a private Ollama service and developer container. Follow the repository docs/AI-AND-DEPLOYMENT.md for installing a model. From the repository root:
+The repository includes a private Ollama service and developer container. Follow [AI and deployment](Web-and-Deployment) for installing a model. From the repository root:
 
 ```sh
 docker compose --profile developer run --rm aevrix ai develop "Write a CLI that prints prime numbers" -o primes.aev
@@ -133,3 +133,7 @@ docker compose --profile developer run --rm aevrix ai improve primes.aev -o prim
 ```
 
 The files are stored in the mounted `work/` directory. The same safeguards apply. The test suite uses deterministic mock model responses to exercise both API formats and repair logic; real model outputs depend on the selected model and service.
+
+---
+
+[Home](Home) · [Examples](Examples-Index) · [AI applications](AI-Applications)

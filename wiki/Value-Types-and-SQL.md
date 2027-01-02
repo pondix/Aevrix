@@ -118,3 +118,7 @@ The ABI tests exercise parameter binding up to four values, explicit transaction
 The runtime C header exports `av_configure_allocator(allocate, deallocate, context)`. Call before `av_init` and before any managed allocation. Provide both callbacks (or neither), with `max_align_t` alignment and an opaque context valid for the runtime lifetime. The runtime zero-initializes custom allocations, enforces its managed-memory budget and releases through the supplied deallocator. Callbacks must not re-enter the Aevrix allocator or throw across the C ABI. This is a native embedding API; ordinary compiled applications use the default allocator.
 
 See `runtime/av_runtime.h` and `tests/test_custom_allocator.py` for a complete embedding test.
+
+---
+
+[Home](Home) · [Examples](Examples-Index) · [Database reference](Database-Reference)

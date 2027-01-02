@@ -132,11 +132,6 @@ def generate():
     wiki=ROOT/'wiki';wiki.mkdir(exist_ok=True)
     docs=ROOT/'docs'/'examples';docs.mkdir(exist_ok=True)
     links='\n'.join(f'- [{title}]({page}.md)' for _,title,page,_ in GROUPS)
-    wiki_links='\n'.join(f'- [{title}]({page})' for _,title,page,_ in GROUPS)
-    home='# Aevrix coding examples\n\n'+START+'\n\n## Tutorials\n\n'+wiki_links+'\n\n## Status\n\nAevrix is a GA candidate. These tutorials use actual source files; availability of external services and target OS qualification are separate.\n'
-    (wiki/'Home.md').write_text(home)
-    (wiki/'_Sidebar.md').write_text('## Aevrix Wiki\n\n- [Home](Home)\n'+wiki_links+'\n')
-    (wiki/'_Footer.md').write_text('Aevrix • Apache-2.0 • Open-source programming language.\n')
     index='# Coding examples\n\n'+START+'\n\n'+links.replace('](','](examples/')+'\n\nFor the ready-to-run source, see [examples/](../examples/). Contributors can run `python3 examples/check_examples.py` to compile the full catalog and run the local examples. The runner does not contact external databases or model providers.\n'
     (ROOT/'docs/EXAMPLES.md').write_text(index)
     repo='# Runnable Aevrix examples\n\n'+START+'\n\nRead the [coding examples guide](../docs/EXAMPLES.md) for all complete program listings, exact commands, dependencies and expected output.\n\n| Example | Source |\n|---|---|\n'
@@ -149,5 +144,10 @@ def generate():
             src=t['source'].removeprefix('examples/')
             repo+=f'| {t["title"]} | [`{src}`]({src}) |\n'
     (ROOT/'examples/README.md').write_text(repo)
+    if __package__:
+        from .wiki_handbook import generate as generate_handbook
+    else:
+        from wiki_handbook import generate as generate_handbook
+    generate_handbook()
     print(f'Generated {sum(len(r) for _,_,_,r in GROUPS)} tutorials in {len(GROUPS)} categories.')
 if __name__=='__main__':generate()

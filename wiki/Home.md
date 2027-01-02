@@ -1,23 +1,101 @@
-# Aevrix coding examples
+# Aevrix developer handbook
 
-Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows x86-64 and ARM64 are native CI targets; see the qualification report for commit-specific results. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
+**Aevrix is an open-source, statically typed, ahead-of-time compiled systems language.** Write native command-line tools, data-processing applications, database clients and typed compute kernels. The native C++17 compiler uses the C11 backend for general programs and optional direct LLVM lowering for compute kernels. No VM or Python interpreter is needed for compiled applications.
 
-## Tutorials
+[Source repository](https://github.com/pondix/Aevrix) · [Issues](https://github.com/pondix/Aevrix/issues) · [Qualification workflows](https://github.com/pondix/Aevrix/actions) · [Apache-2.0 license](https://github.com/pondix/Aevrix/blob/main/LICENSE)
 
-- [Simple syntax](Simple-Syntax)
-- [Language basics and CLI](Language-Examples)
-- [Arrays, numeric processing and files](Data-Examples)
-- [Direct LLVM compute backend](Performance-Backend)
-- [Distributed compute](Distributed-Compute)
-- [Databases and SQL](Database-Examples)
-- [HTTP and web applications](Web-Examples)
-- [AI chat, embeddings and development](AI-Examples)
-- [AI coding and optimization](AI-Coding)
+## Get started
 
-## Getting started
+```sh
+git clone https://github.com/pondix/Aevrix.git
+cd Aevrix
+sh install.sh
+export PATH="$PWD/bin:$PATH"
+aevc run examples/tutorials/modern.aev --release
+```
 
-These tutorials use actual source files. Start with the [simple syntax guide](Simple-Syntax), then explore native kernels, databases, and AI development.
+For Windows, dependencies and architecture selection, see [Installation](Installation). Learn the language in [Quickstart](Quickstart).
 
-## Value types and native SQL
+```aevrix
+fn square(n) => n * n
 
-[Value classes, generics, checked results and native SQL](Value-Types-and-SQL) — with runnable code and exact API signatures.
+total := 0
+for n in 1..6 {
+    total += square(n)
+}
+print(total)
+```
+
+Output: `55`.
+
+## Choose your path
+
+| I want to… | Read |
+| --- | --- |
+| Learn the language from scratch | [Quickstart](Quickstart), [Simple syntax](Simple-Syntax), [examples](Examples-Index) |
+| Look up a type, operator or function | [Language reference](Language-Reference), [standard library](Standard-Library) |
+| Build a native program or library | [Compiler CLI](Compiler-CLI), [modules and packages](Projects-and-Packages), [C ABI](Kernels-and-Interop) |
+| Connect to a database | [Database reference](Database-Reference), [SQL value types](Value-Types-and-SQL), [database examples](Database-Examples) |
+| Use AI-assisted coding or build AI apps | [AI coding](AI-Coding), [AI applications](AI-Applications) |
+| Tune or compare native performance | [LLVM backend](Performance-Backend), [benchmark evidence](Performance-Evidence) |
+| Deploy and debug reliably | [Deployment](Web-and-Deployment), [runtime contracts](Runtime-and-Safety), [troubleshooting](Troubleshooting) |
+
+## What the language supports
+
+| Area | Capability |
+| --- | --- |
+| Language | Typed functions, records, value classes, explicit generics, arrays, dictionaries, checked result propagation |
+| Native execution | C11 general-purpose backend; direct LLVM for typed compute kernels; C ABI libraries |
+| Concurrency | Bounded native scalar tasks, parallel kernels, local/SSH compute workers |
+| Connectivity | Native SQLite and PostgreSQL/MySQL/MariaDB sessions; other database adapters; HTTP, JSON, compatible LLM APIs |
+| Developer tools | Native CLI, offline package vendoring, AI-assisted code generation and checking, benchmark and qualification tools |
+
+## Qualification
+
+All eleven executed jobs passed for compiler revision [378c86c](https://github.com/pondix/Aevrix/commit/378c86c65ec99c7638bb00a25df32c2b43039bb7), covering six native OS/CPU combinations and five live integration jobs. See [measured evidence](Performance-Evidence) and [release qualification](Release-Qualification) for commit-specific scope and the separate formal promotion gate.
+
+## Handbook contents
+
+### Start here
+
+- [Install on Linux, macOS or Windows](Installation)
+- [First programs in 10 minutes](Quickstart)
+- [Runnable tutorial catalog](Examples-Index)
+
+### Language
+
+- [Compact syntax](Simple-Syntax)
+- [Syntax, types and operators](Language-Reference)
+- [Records, generics, tasks and packages](Advanced-Language)
+- [Value classes, result types and SQL](Value-Types-and-SQL)
+- [Standard library reference](Standard-Library)
+- [Modules, imports and packages](Projects-and-Packages)
+- [Language tutorials](Language-Examples)
+- [Data and numeric tutorials](Data-Examples)
+
+### Compiler & performance
+
+- [Compiler CLI and build flags](Compiler-CLI)
+- [Compiler architecture](Compiler-Architecture)
+- [Kernels and C ABI](Kernels-and-Interop)
+- [LLVM backend](Performance-Backend)
+- [Optimization techniques](Performance-Optimization)
+- [Benchmark evidence and reproduction](Performance-Evidence)
+- [Distributed execution](Distributed-Compute)
+
+### Application development
+
+- [Database API reference](Database-Reference)
+- [Database tutorials](Database-Examples)
+- [AI-assisted development](AI-Coding)
+- [Native AI and HTTP APIs](AI-Applications)
+- [AI tutorials](AI-Examples)
+- [Web, containers and deployment](Web-and-Deployment)
+- [Web tutorials](Web-Examples)
+
+### Reliability & project
+
+- [Runtime and safety contracts](Runtime-and-Safety)
+- [Troubleshooting](Troubleshooting)
+- [Testing and release qualification](Release-Qualification)
+- [Contributing and roadmap](Contributing)

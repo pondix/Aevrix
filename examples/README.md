@@ -1,12 +1,11 @@
 # Runnable Aevrix examples
 
-Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows support remains pending native qualification. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
+Run commands from the extracted Aevrix source repository root. Bootstrap once with `sh install.sh` (macOS/Linux) or `.\install.cmd` (Windows PowerShell, with a matching C/C++ toolchain installed). On macOS/Linux: `export PATH="$PWD/bin:$PATH"`; on Windows PowerShell: `$env:Path = "$PWD\bin;$env:Path"`. Make the output directory using `mkdir -p build` or `New-Item -ItemType Directory -Force build`. Windows x86-64 and ARM64 are native CI targets; see the qualification report for commit-specific results. Use the actual installed toolchain and optional client libraries from the platform guide. All examples compile without Python; the optional database bridge and development CGI adapter require Python.
 
 Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program listings, exact commands, dependencies and expected output.
 
 | Example | Source |
 |---|---|
-| Compact syntax | [`tutorials/quick.aev`](tutorials/quick.aev) |
 | Hello world | [`tutorials/hello.aev`](tutorials/hello.aev) |
 | Functions, recursion and range loops | [`tutorials/functions.aev`](tutorials/functions.aev) |
 | Everyday language features | [`tutorials/modern.aev`](tutorials/modern.aev) |
@@ -41,8 +40,3 @@ Read the [coding examples guide](../docs/EXAMPLES.md) for all complete program l
 | Local Ollama chat | [`ai_chat.aev`](ai_chat.aev) |
 | Compatible model API | [`ai_compatible.aev`](ai_compatible.aev) |
 | Local model embeddings | [`ai_embeddings.aev`](ai_embeddings.aev) |
-
-## Value types and native SQL
-
-- [Value classes and generic records](tutorials/value_classes.aev)
-- [Streaming PostgreSQL](tutorials/streaming_sql.aev) (configured live service required)

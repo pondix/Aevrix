@@ -82,3 +82,7 @@ python3 bench/compare_allocations.py --before /path/to/old/aevc --after bin/aevc
 ```
 
 The program validates every element before timing and each timed execution's checksum against independent Python arithmetic. It measures repeated array cloning and managed kernel map output creation, excluding setup. Reusable allocations can benefit from avoiding duplicate zeroing; fresh OS pages, allocator behavior, and custom allocator initialization affect the result. No language-visible uninitialized array operation is exposed.
+
+---
+
+[Home](Home) · [Examples](Examples-Index) · [Performance evidence](Performance-Evidence) · [Kernels and interop](Kernels-and-Interop)

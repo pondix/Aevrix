@@ -22,7 +22,7 @@ aevc --version
 .\smoke.cmd
 ```
 
-The native compiler is relocatable: copy bin/aevc (or aevc.exe) to a directory on PATH after building for that platform. Runtime C sources are embedded. The current backend needs a system GCC or Clang toolchain to produce executables. Python is optional for the extended QA harness, benchmarking and the existing Python-based database/WSGI adapters, never required for compiler use, native docs, SQLite or AI. Linux x86_64 is verified; macOS/Windows/ARM64 require real host verification. Direct LLVM lowering is available for typed compute kernels; general programs use the native C11 backend. See [LLVM backend](LLVM-BACKEND.md).
+The native compiler is relocatable: copy bin/aevc (or aevc.exe) to a directory on PATH after building for that platform. Runtime C sources are embedded. The current backend needs a system GCC or Clang toolchain to produce executables. Python is optional for the extended QA harness, benchmarking and the existing Python-based database/WSGI adapters, never required for compiler use, native docs, SQLite or AI. Six native OS/CPU targets passed the referenced historical qualification run; see [commit-specific evidence](QUALIFICATION-EVIDENCE.md). Direct LLVM lowering is available for typed compute kernels; general programs use the native C11 backend. See [LLVM backend](LLVM-BACKEND.md).
 
 ## AI code assistant
 
@@ -73,7 +73,7 @@ docker compose --profile developer run --rm --entrypoint /work/primes aevrix
 docker compose down
 ```
 
-The Ollama service is private to the Compose network; it has no published host port. Model downloads require network access, disk space and RAM. Choose a model appropriate for your hardware; some models have separate licenses. Set OLLAMA_IMAGE to a pinned tested image digest for reproducibility. Docker configuration is supplied but has not been run in the current environment.
+The Ollama service is private to the Compose network; it has no published host port. Model downloads require network access, disk space and RAM. Choose a model appropriate for your hardware; some models have separate licenses. Set OLLAMA_IMAGE to a pinned tested image digest for reproducibility. Docker and live AI checks passed for the specific tested commit in [qualification evidence](QUALIFICATION-EVIDENCE.md); qualify changed configurations separately.
 
 For a compiler-only container without AI:
 ```sh

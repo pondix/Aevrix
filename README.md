@@ -4,7 +4,7 @@
 
 Build native applications, command-line tools, data-processing kernels and distributed computations with a compact, statically typed language. Aevrix combines a C11 backend and GCC/Clang with optional direct LLVM kernel generation, integrated AI development, database connectors and native HTTP APIs. Apache-2.0 licensed.
 
-[Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Value types and SQL](docs/VALUE-TYPES-AND-SQL.md) · [Build and test evidence](RELEASE-QUALIFICATION.md)
+[Developer handbook (GitHub Wiki)](https://github.com/pondix/Aevrix/wiki) · [Language reference](docs/LANGUAGE-REFERENCE.md) · [Examples](docs/EXAMPLES.md) · [AI development](docs/AI-CODING.md) · [Value types and SQL](docs/VALUE-TYPES-AND-SQL.md) · [Build and test evidence](RELEASE-QUALIFICATION.md)
 
 ## Simple syntax, native speed
 
@@ -228,7 +228,7 @@ Local test and sanitizer evidence is included. Qualification requires actual tar
 - `tests/`: automated tests
 - `bench/`: reproducible comparison with single-thread, hand-fused and parallel C
 - `docs/`: full Markdown reference and coding examples
-- `wiki/`: GitHub Wiki Markdown files
+- `wiki/`: complete GitHub Wiki developer handbook; regenerate with `python3 docs/example_catalog.py` and check with `python3 documentation_check.py`
 - `web/`: local CGI adapter and Apache configuration
 
 ## Language and runtime capabilities
@@ -236,7 +236,7 @@ Local test and sanitizer evidence is included. Qualification requires actual tar
 - **Types and abstraction:** generic value records, value classes and statically dispatched methods, explicit generic functions, typed collections and checked result propagation.
 - **Native execution:** ahead-of-time C11 output and direct LLVM compute kernels, fused operations, adaptive vectorization and parallel workers.
 - **Runtime:** deterministic managed-value cleanup, checked indexing and arithmetic, configurable memory and call-depth limits, native embedder allocation hooks.
-- **Data connectivity:** SQLite prepared statements and native persistent PostgreSQL/MySQL/MariaDB sessions with two-parameter binding and forward-only streaming cursors; ecosystem database adapters.
+- **Data connectivity:** SQLite prepared statements and native persistent PostgreSQL/MySQL/MariaDB sessions with up to four bound text parameters and forward-only streaming cursors; ecosystem database adapters.
 - **Application development:** command-line and file operations, native HTTP client, AI model integration through compatible services, external CGI/WSGI deployment, local packages and distributed workers.
 
 See [value types and native SQL](docs/VALUE-TYPES-AND-SQL.md), the [language reference](docs/LANGUAGE-REFERENCE.md), and [measured C comparisons](tests/qualification-benchmarks.json) for examples and exact results.

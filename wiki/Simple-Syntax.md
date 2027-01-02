@@ -93,3 +93,7 @@ Configure your model first; see the AI coding guide. Generated code is compiler-
 ## Compatibility
 
 Existing source continues to compile. Compact syntax is implemented by the native compiler; the optional legacy Python reference does not implement these new forms. Static checks, unsigned wrapping, signed overflow checks, strict floating point and deterministic cleanup are unchanged. The regression suite checks that equivalent compact and explicit programs generate byte-identical C and kernel IR.
+
+---
+
+[Home](Home) · [Examples](Examples-Index) · [Language reference](Language-Reference)

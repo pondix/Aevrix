@@ -1381,7 +1381,7 @@ Managed strings, numeric arrays and SQLite sessions and prepared statements use 
     ./aevc build examples/hello.aev -o build/hello-debug --sanitize
     ./build/hello-debug
 
-Use OS isolation for untrusted programs. Neither compiler nor runtime is a security sandbox. Compiler source is limited to 2 MiB / 250,000 tokens, expanded kernel expressions and generated C are bounded to control runaway compilation. Sanitizer smoke tests passed on Linux with LeakSanitizer disabled for the successful smoke run because this execution environment restricts it. The benchmark is not an exhaustive performance, stability or security review.
+Use OS isolation for untrusted programs. Neither compiler nor runtime is a security sandbox. Compiler source is limited to 2 MiB / 250,000 tokens, expanded kernel expressions and generated C are bounded to control runaway compilation. Linux x86-64 ASan/UBSan and LeakSanitizer passed for the specific tested commit in [qualification evidence](QUALIFICATION-EVIDENCE.md); sanitizer availability depends on the host. The benchmark is not an exhaustive performance, stability or security review.
 
 ## Compiler architecture
 

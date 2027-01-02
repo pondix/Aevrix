@@ -70,3 +70,7 @@ Expected output: 30, 60, 90, 120, 150, 180 (one per line). The output map is pub
 - Input and output are file-based, not an in-memory cluster API. Cluster scaling depends on compute intensity, disk/network throughput and server capacity. Small or memory-bound jobs often run faster locally. Real multi-host scaling requires a benchmark on your actual network.
 
 The same implementation can use Linux, macOS or Windows coordinators with suitable native compiler and OpenSSH clients. Remote command examples target POSIX worker hosts. Local multi-process execution has automated correctness coverage; physical multi-host and native non-Linux qualification require their own runs.
+
+---
+
+[Home](Home) · [Examples](Examples-Index) · [Kernels and interop](Kernels-and-Interop) · [Runtime and safety](Runtime-and-Safety)
