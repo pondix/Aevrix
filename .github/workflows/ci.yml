@@ -48,10 +48,16 @@ jobs:
             trap 'rm -rf "$OLD"' EXIT
             git archive HEAD^ | tar -xf - -C "$OLD"
             (cd "$OLD" && sh install.sh)
-            python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --before-compiler "$OLD/bin/aevc" --benchmark-rounds 21 --report build/qualification.json
-            python bench/compare_allocations.py --before "$OLD/bin/aevc" --after bin/aevc --json build/qualification-allocations.json
-            python bench/run.py --backend llvm --portable --rows 400000 --workers 8 --rounds 21 --before-compiler "$OLD/bin/aevc" --before-backend llvm --quiet --json build/qualification-adaptive-workers.json
-            python -c 'import json; d=json.load(open("build/qualification-adaptive-workers.json")); print("Paired adaptive worker results:", {k: v["matched_previous"] for k,v in d["results"].items()})'
+            if cmp -s "$OLD/bin/aevc" bin/aevc; then
+              echo "Previous and current native compilers are byte-identical; no meaningful paired revision benchmark. Running full qualification and current-vs-C worker benchmarks."
+              python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --benchmark-rounds 21 --report build/qualification.json
+              python bench/run.py --backend llvm --portable --rows 400000 --workers 8 --rounds 21 --quiet --json build/qualification-adaptive-workers.json
+            else
+              python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --before-compiler "$OLD/bin/aevc" --benchmark-rounds 21 --report build/qualification.json
+              python bench/compare_allocations.py --before "$OLD/bin/aevc" --after bin/aevc --json build/qualification-allocations.json
+              python bench/run.py --backend llvm --portable --rows 400000 --workers 8 --rounds 21 --before-compiler "$OLD/bin/aevc" --before-backend llvm --quiet --json build/qualification-adaptive-workers.json
+              python -c 'import json; d=json.load(open("build/qualification-adaptive-workers.json")); print("Paired adaptive worker results:", {k: v["matched_previous"] for k,v in d["results"].items()})'
+            fi
           else
             python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --report build/qualification.json
           fi
