@@ -105,17 +105,17 @@ inline void replace_file(const fs::path& from,const fs::path& to){
 #endif
 }
 struct Config{
-    S cmd,cc,target="host",backend="c",llvm_cc;Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0,llvm_width=0,opt_level=3,build_jobs=1;bool opt_explicit=false,profile_build=false,native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
+    S cmd,cc,target="host",backend="c",llvm_cc;Lines program_args;fs::path source,out;std::vector<fs::path> kernels;unsigned threads=0,llvm_width=0,llvm_unroll=0,opt_level=3,build_jobs=1;bool opt_explicit=false,profile_build=false,native=false,relaxed=false,release=false,lto=false,sanitize=false,ubsan=false;
 };
 inline void help(){std::cout<<"Aevrix native compiler "<<VERSION<<"\n"
     "Usage: aevc check SOURCE [--kernels FILE]\n"
     "       aevc emit SOURCE [-o FILE.c] [--threads N] [--kernels FILE]\n"
-    "       aevc emit-ir KERNEL [-o FILE.ll] [--llvm-vector-width auto|1|2|4|8]\n"
+    "       aevc emit-ir KERNEL [-o FILE.ll] [--llvm-vector-width auto|1|2|4|8] [--llvm-unroll auto|1|2|4|8]\n"
     "       aevc build SOURCE [-o PROGRAM] [--release|--native] [--threads N]\n"
     "          [--cc COMMAND] [--target OS] [--kernels FILE] [--lto]\n"
     "          [--fast-math] [--sanitize|--ubsan] [--opt-level 0|1|2|3]\n"
     "          [--build-jobs N] [--profile-build]\n"
-    "          [--backend c|llvm] [--llvm-cc COMMAND] [--llvm-vector-width auto|1|2|4|8]\n"
+    "          [--backend c|llvm] [--llvm-cc COMMAND] [--llvm-vector-width auto|1|2|4|8] [--llvm-unroll auto|1|2|4|8]\n"
     "       aevc run SOURCE [--release] [-- PROGRAM_ARGS...]\n"
     "       aevc ai --help\n"
     "       aevc docs [--port N] [--root website]\n"
@@ -131,9 +131,9 @@ inline Config parse_args(int argc,char** argv){
         if(is(v,{"-o","--out"})){require(is(c.cmd,{"build","emit","emit-ir"}),"output is only valid for build or emit");c.out=fs::u8path(value());}
         else if(v=="--backend"){require(is(c.cmd,{"build","run"}),"--backend requires build or run");c.backend=value();require(is(c.backend,{"c","llvm"}),"backend must be c or llvm");}
         else if(v=="--llvm-cc"){require(is(c.cmd,{"build","run"}),"--llvm-cc requires build or run");c.llvm_cc=value();}
-        else if(v=="--llvm-vector-width"){
-            require(is(c.cmd,{"build","run","emit-ir"}),"--llvm-vector-width requires build, run or emit-ir");
-            S w=value();require(is(w,{"auto","1","2","4","8"}),"LLVM vector width must be auto, 1, 2, 4 or 8");c.llvm_width=w=="auto"?0:unsigned(std::stoul(w));
+        else if(v=="--llvm-vector-width"||v=="--llvm-unroll"){
+            require(is(c.cmd,{"build","run","emit-ir"}),v+" requires build, run or emit-ir");
+            S w=value();require(is(w,{"auto","1","2","4","8"}),v+" must be auto, 1, 2, 4 or 8");unsigned n=w=="auto"?0:unsigned(std::stoul(w));if(v=="--llvm-unroll")c.llvm_unroll=n;else c.llvm_width=n;
         }
         else if(v=="--kernels")c.kernels.push_back(fs::u8path(value()));
         else if(v=="--opt-level"||v=="--build-jobs"){
@@ -163,8 +163,9 @@ inline Config parse_args(int argc,char** argv){
         c.cc="cc";
 #endif
     }
-    require(c.backend=="llvm"||(!c.llvm_width&&c.llvm_cc.empty()),"LLVM options require --backend llvm");
+    require(c.backend=="llvm"||(!c.llvm_width&&!c.llvm_unroll&&c.llvm_cc.empty()),"LLVM options require --backend llvm");
     if(c.backend=="llvm"){
+        require(!(c.llvm_unroll>1&&c.llvm_width>1),"scalar unroll and explicit packed vector width are mutually exclusive");
         require(c.target==platform(),"LLVM backend currently requires the host target");
         require(!c.sanitize&&!c.ubsan&&!c.lto,"LLVM backend does not support sanitizer or LTO flags; use --backend c for those checks");
     }
@@ -229,7 +230,7 @@ inline int main_impl(int argc,char** argv){
     bool direct=c.backend=="llvm";S ir;
     if(direct){
         require(!kernels.empty(),"LLVM backend currently supports compute kernels; attach them with --kernels, or use --backend c");
-        ir=generate_llvm_ir(kernels,c.relaxed,c.llvm_width);
+        ir=generate_llvm_ir(kernels,c.relaxed,c.llvm_width,c.llvm_unroll);
         require(ir.find("define hidden void")!=S::npos,"LLVM backend requires at least one array map or reduction");
     }
     if(c.cmd=="emit-ir"){

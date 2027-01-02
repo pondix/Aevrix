@@ -96,6 +96,22 @@ inline bool ir_ordered_block(const Kernel& k,const Subs& reds,bool relaxed,unsig
         std::all_of(reds.begin(),reds.end(),[&](const auto& r){return k.nodes[r.first].ty=="f64";})&&
         !ir_reachable_division(k,k.root);
 }
+// Scalar independent accumulators hide multiply/accumulate dependencies on
+// targets without a native full-width packed 64-bit multiply. Only modular
+// integer reductions can be regrouped exactly. Explicit lane-width choices
+// greater than one take precedence; conditional/dividing payloads are left alone.
+inline unsigned ir_scalar_unroll(const Kernel& k,const Subs& reds,unsigned width,unsigned request){
+    if(width>1||mapresult(k)||reds.empty()||ir_reachable_division(k,k.root))return 1;
+    for(const auto& r:reds)if(k.nodes[r.first].ty!="u64")return 1;
+    for(size_t i=0;i<k.nodes.size();++i)if(ir_sparse_select(k,i))return 1;
+    if(request)return request;
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
+    // The automatic mode applies only to scalar-form integer multiplication
+    // reductions. Simple packed add/count reductions retain their SIMD path.
+    for(const auto& n:k.nodes)if(n.op=="*"&&n.ty=="u64")return 4;
+#endif
+    return 1;
+}
 inline bool ir_stream_map(const Kernel& k,unsigned request){
     // x86-64 guarantees SSE2; a cache-line aligned vector store can use
     // non-temporal instructions even for baseline portable objects. ARM64
@@ -107,15 +123,15 @@ inline bool ir_stream_map(const Kernel& k,unsigned request){
 #endif
 }
 struct IRFunction {
-    const Kernel& k;const Subs reds;bool map,relaxed,ordered,stream_map,streaming=false;unsigned width;
+    const Kernel& k;const Subs reds;bool map,relaxed,ordered,stream_map,streaming=false;unsigned width,unroll,unroll_metadata;
     Lines code;size_t seq=0,labels=0;S block="entry",index;unsigned lanes=1;
-    explicit IRFunction(const Kernel& kernel,bool fast,unsigned vector_width):k(kernel),reds(reductions(k)),map(mapresult(k)),relaxed(fast),ordered(ir_ordered_block(k,reds,fast,vector_width)),stream_map(ir_stream_map(k,vector_width)),width(ordered?
+    explicit IRFunction(const Kernel& kernel,bool fast,unsigned vector_width,unsigned scalar_unroll,unsigned metadata):k(kernel),reds(reductions(k)),map(mapresult(k)),relaxed(fast),ordered(ir_ordered_block(k,reds,fast,vector_width)),stream_map(ir_stream_map(k,vector_width)),width(ordered?
 #if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
         2
 #else
         4
 #endif
-        :ir_width(k,reds,fast,vector_width)){}
+        :ir_width(k,reds,fast,vector_width)),unroll(ir_scalar_unroll(k,reds,(scalar_unroll>1&&!vector_width)?1:width,scalar_unroll?scalar_unroll:(vector_width?1u:0u))),unroll_metadata(metadata){if(unroll>1)width=1;}
     void line(const S& s){require(code.size()<MAX_TOKENS,"LLVM instruction limit exceeded");code.push_back("  "+s);}
     S let(const S& rhs){S v="%v"+num(++seq);line(v+" = "+rhs);return v;}
     S label(const S& name){return name+num(++labels);}
@@ -176,7 +192,7 @@ struct IRFunction {
         }
         memo[id]=value;return value;
     }
-    void body(bool vector){
+    void body(bool vector,const S& acc_suffix="s"){
         Subs memo;
         if(map){
             S value=expr(k.root,memo);
@@ -195,7 +211,7 @@ struct IRFunction {
                 line("store double "+acc+", ptr "+addr);
                 continue;
             }
-            S addr="%"+r+(vector?"v":"s");S old=let("load "+ty(red.ty)+", ptr "+addr);
+            S addr="%"+r+(vector?"v":acc_suffix);S old=let("load "+ty(red.ty)+", ptr "+addr);
             S next=let((red.ty=="f64"?fop("fadd"):"add ")+ty(red.ty)+" "+old+", "+value);
             line("store "+ty(red.ty)+" "+next+", ptr "+addr);
         }
@@ -206,6 +222,28 @@ struct IRFunction {
         S cond=let("icmp ult i64 "+index+", "+(bound.empty()?(vector?"%vectorlimit":"%len"):bound));
         branch(cond,work,done);start(work);body(vector);
         S next=let(ir_index_add+index+", "+num(lanes));line("store i64 "+next+", ptr %index");jump(head);start(done);
+    }
+    void scalar_unrolled(){
+        lanes=1;
+        S limit=let("and i64 %len, -"+num(unroll));
+        S head=label("unroll"),work=label("work"),done=label("end");
+        jump(head);start(head);S base=let("load i64, ptr %index");
+        S cond=let("icmp ult i64 "+base+", "+limit);
+        branch(cond,work,done);start(work);
+        for(unsigned lane=0;lane<unroll;++lane){
+            index=lane?let(ir_index_add+base+", "+num(lane)):base;
+            body(false,lane?"u"+num(lane):"s");
+        }
+        S next=let(ir_index_add+base+", "+num(unroll));line("store i64 "+next+", ptr %index");
+        line("br label %"+head+", !llvm.loop !"+num(unroll_metadata));start(done);
+        for(const auto& [id,r]:reds){
+            S sum=let("load i64, ptr %"+r+"s");
+            for(unsigned lane=1;lane<unroll;++lane){
+                S value=let("load i64, ptr %"+r+"u"+num(lane));
+                sum=let("add i64 "+sum+", "+value);
+            }
+            line("store i64 "+sum+", ptr %"+r+"s");
+        }
     }
     S generate(){
         if(!map&&reds.empty())return ""; // scalar expression stays checked C
@@ -220,6 +258,7 @@ struct IRFunction {
         for(auto& [id,r]:reds){
             auto t=k.nodes[id].ty;S scalar=ir_type(t,1);
             line("%"+r+"s = alloca "+scalar+", align 8");line("store "+scalar+" "+(t=="f64"?"0.000000e+00":"0")+", ptr %"+r+"s");
+            for(unsigned lane=1;lane<unroll;++lane){S acc="%"+r+"u"+num(lane);line(acc+" = alloca i64, align 8");line("store i64 0, ptr "+acc);}
             if(width>1&&!ordered){S v=ir_type(t,width);line("%"+r+"v = alloca "+v);line("store "+v+" zeroinitializer, ptr %"+r+"v");}
         }
         if(stream_map){
@@ -237,6 +276,7 @@ struct IRFunction {
             line("fence seq_cst");loop(false);line("ret void");
             start(cached);loop(false);line("ret void");code.push_back("}");return join(code,"\n")+"\n";
         }
+        if(unroll>1)scalar_unrolled();
         if(width>1){
             line("%vectorlimit = and i64 %len, -"+num(width));loop(true);
             if(!ordered)for(auto& [id,r]:reds){
@@ -251,8 +291,14 @@ struct IRFunction {
         line("ret void");code.push_back("}");return join(code,"\n")+"\n";
     }
 };
-inline S generate_llvm_ir(const std::vector<Kernel>& kernels,bool relaxed,unsigned width){
+inline S generate_llvm_ir(const std::vector<Kernel>& kernels,bool relaxed,unsigned width,unsigned scalar_unroll=0){
     S ir="; Aevrix typed LLVM kernel leaves. Public validation and scheduling are separate.\n";
-    for(auto& k:kernels){ir+=IRFunction(k,relaxed,width).generate();require(ir.size()<=MAX_C,"generated LLVM IR exceeds 16 MiB");}return ir+"!0 = !{i32 1}\n";
+    Lines metadata={"!0 = !{i32 1}","!1 = !{!\"llvm.loop.vectorize.enable\", i1 false}","!2 = !{!\"llvm.loop.unroll.disable\"}"};
+    for(auto& k:kernels){
+        unsigned md=unsigned(metadata.size());IRFunction f(k,relaxed,width,scalar_unroll,md);
+        ir+=f.generate();require(ir.size()<=MAX_C,"generated LLVM IR exceeds 16 MiB");
+        if(f.unroll>1)metadata.push_back("!"+num(md)+" = distinct !{!"+num(md)+", !1, !2}");
+    }
+    return ir+join(metadata,"\n")+"\n";
 }
 }

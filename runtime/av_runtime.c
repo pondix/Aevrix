@@ -89,24 +89,27 @@ _Noreturn void av_fail(const char *msg) {
     if(av_worker_handler){*av_worker_message=msg;longjmp(*av_worker_handler,1);}
 #endif
     fprintf(stderr,"Aevrix runtime: %s\n",msg); exit(1); }
-void *av_alloc(size_t size) {
+static void *av_alloc_impl(size_t size,bool zero_payload) {
     if(!size)size=1;
     if(size>SIZE_MAX-sizeof(av_block)||size+sizeof(av_block)>av_memory_limit-av_memory_used) av_fail("memory budget exceeded");
     size_t bytes=size+sizeof(av_block);
     av_ever_allocated=true;
-    av_block *b=av_custom_allocate?av_custom_allocate(bytes,av_allocator_context):calloc(1,bytes);
+    av_block *b=av_custom_allocate?av_custom_allocate(bytes,av_allocator_context):(zero_payload?calloc(1,bytes):malloc(bytes));
     if(b&&av_custom_allocate){
         if((uintptr_t)b%_Alignof(max_align_t)){av_custom_deallocate(b,av_allocator_context);av_fail("allocator returned misaligned memory");}
         memset(b,0,bytes);
     }
     if(!b)av_fail("allocation failed");
+    // The metadata must always be initialized, even for fully overwritten payloads.
+    if(!zero_payload&&!av_custom_allocate)memset(b,0,sizeof *b);
     av_memory_used+=bytes;if(av_memory_used>av_peak)av_peak=av_memory_used;
     b->refs=1;b->bytes=bytes;b->next=av_allocs;if(av_allocs)av_allocs->prev=b;av_allocs=b;
     return b+1;
 }
+void *av_alloc(size_t size){return av_alloc_impl(size,true);}
 char *av_copy(const char *s) {
     size_t n=strlen(s); if (n==SIZE_MAX) av_fail("string too large");
-    char *p=av_alloc(n+1); memcpy(p,s,n+1); return p;
+    char *p=av_alloc_impl(n+1,false); memcpy(p,s,n+1); return p;
 }
 void av_print(const char *s) { if (puts(s)==EOF) av_fail("stdout write failed"); }
 void av_print_i64(int64_t i) { if (printf("%" PRId64 "\n",i)<0) av_fail("stdout write failed"); }
@@ -137,7 +140,7 @@ uint64_t av_length(const char *a) { return strlen(a); }
 const char *av_concat(const char *a,const char *b) {
     size_t x=strlen(a),y=strlen(b);
     if (x==SIZE_MAX || y>SIZE_MAX-x-1) av_fail("string too large");
-    char *s=av_alloc(x+y+1); memcpy(s,a,x); memcpy(s+x,b,y+1); return s;
+    char *s=av_alloc_impl(x+y+1,false); memcpy(s,a,x); memcpy(s+x,b,y+1); return s;
 }
 const char *av_to_str(uint64_t n) { char s[32]; snprintf(s,sizeof s,"%" PRIu64,n); return av_copy(s); }
 uint64_t av_parse_u64(const char *s) {
@@ -183,6 +186,17 @@ av_u64s av_array_u64(uint64_t n) {
 av_f64s av_array_f64(uint64_t n) {
     if (n>SIZE_MAX/sizeof(double)) av_fail("array too large");
     return (av_f64s){av_alloc((size_t)n*sizeof(double)),(size_t)n};
+}
+/* Only compiler/runtime paths that fill every numeric element before
+ * publication may use these helpers. The language's array constructors
+ * remain zero-initialized; custom allocator zeroing remains unchanged. */
+av_u64s av_array_u64_overwrite(uint64_t n) {
+    if(n>SIZE_MAX/sizeof(uint64_t))av_fail("array too large");
+    return (av_u64s){av_alloc_impl((size_t)n*sizeof(uint64_t),false),(size_t)n};
+}
+av_f64s av_array_f64_overwrite(uint64_t n) {
+    if(n>SIZE_MAX/sizeof(double))av_fail("array too large");
+    return (av_f64s){av_alloc_impl((size_t)n*sizeof(double),false),(size_t)n};
 }
 const char *av_read_stdin(uint64_t max) {
     if (max>SIZE_MAX-1 || max>16777216) av_fail("stdin limit exceeds 16 MiB");

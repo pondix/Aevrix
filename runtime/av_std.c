@@ -64,8 +64,8 @@ uint64_t av_bit_count(uint64_t n){return (uint64_t)__builtin_popcountll(n);}
 uint64_t av_bit_clz(uint64_t n){return n?(uint64_t)__builtin_clzll(n):64;}
 uint64_t av_bit_ctz(uint64_t n){return n?(uint64_t)__builtin_ctzll(n):64;}
 void av_fill_u64(av_u64s a,uint64_t x){for(size_t i=0;i<a.len;i++)a.data[i]=x;}void av_fill_f64(av_f64s a,double x){for(size_t i=0;i<a.len;i++)a.data[i]=x;}
-av_u64s av_slice_u64(av_u64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_u64s r=av_array_u64(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
-av_f64s av_slice_f64(av_f64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_f64s r=av_array_f64(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
+av_u64s av_slice_u64(av_u64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_u64s r=av_array_u64_overwrite(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
+av_f64s av_slice_f64(av_f64s a,uint64_t p,uint64_t n){if(p>a.len||n>a.len-p)av_fail("array slice out of bounds");av_f64s r=av_array_f64_overwrite(n);memcpy(r.data,a.data+(size_t)p,r.len*sizeof *r.data);return r;}
 av_u64s av_clone_u64(av_u64s a){return av_slice_u64(a,0,a.len);}av_f64s av_clone_f64(av_f64s a){return av_slice_f64(a,0,a.len);}
 /* Type-specialized introsort: bounded recursion, heapsort fallback, and
  * small-span insertion sort. Unlike qsort, comparisons inline. */

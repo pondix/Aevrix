@@ -60,3 +60,5 @@ The second command separately compares native application performance before
 and after the optimization; the ownership workloads are not a C comparison.
 Native compiler and generated program executables must match the host architecture.
 Faster results on one workload do not imply faster results for every program.
+
+The current worker cap and minimum dispatch policy are documented in the LLVM backend guide; caps above four can use smaller active batches for maps and compound reductions rather than falling back to serial execution; inexpensive unsigned reductions retain the full-cap startup threshold.

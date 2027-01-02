@@ -135,6 +135,22 @@ inline S ir_call(const Kernel& k,const Subs& reds,bool map,const S& len){
     if(map)a.push_back("out");else for(auto& [id,r]:reds)a.push_back("&"+r);
     return ir_symbol(k)+"("+join(a,", ")+");";
 }
+// Only count reachable element operations, not unused declarations or the
+// scalar expression combining reduction results. Cheap unsigned folds are
+// frequently memory-bandwidth/dispatch limited, so keep their established
+// full-cap threshold. Compound folds and maps can use intermediate batches.
+inline bool adaptive_workers(const Kernel& k,const Subs& reds,bool map){
+    if(map)return true;
+    for(const auto& r:reds)if(k.nodes[r.first].ty=="f64")return true;
+    std::set<size_t> seen;std::vector<size_t> pending{k.root};unsigned work=0;
+    while(!pending.empty()){
+        size_t id=pending.back();pending.pop_back();if(!seen.insert(id).second)continue;
+        const auto& n=k.nodes[id];
+        if(n.vec&&n.op!="param"&&n.op!="literal"&&!n.red)++work;
+        for(auto arg:n.args)pending.push_back(arg);
+    }
+    return work>=4;
+}
 inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsigned threads,bool relaxed,bool llvm=false){
     require(threads>=1&&threads<=32,"threads must be 1..32");uint64_t hash=1469598103934665603ull;for(auto& k:kernels)for(unsigned char c:k.name){hash^=c;hash*=1099511628211ull;}
     S guard="AEVRIX_API_"+std::to_string(hash);Lines status={"#ifndef AEVRIX_STATUS_DEFINED","#define AEVRIX_STATUS_DEFINED","enum { AV_OK = 0, AV_NULL = 1, AV_LENGTH = 2, AV_OVERLAP = 3, AV_RANGE = 4 };","#endif"};
@@ -175,36 +191,36 @@ inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsign
         auto populate=[&](S dest,bool offset,S pad){for(size_t i=0;i<k.args.size();i++)code.push_back(pad+dest+".p"+num(i)+"=p"+num(i)+(k.args[i].vec&&offset?" + offset":"")+";");if(map)code.push_back(pad+dest+".out=out"+(offset?" + offset":"")+";");};
         if(parallel){
             S th=num(threads);
-            append(code,{"    if ("+n+" >= "+th+"u * AV_MIN_WORKER_ROWS) {","        "+job+" jobs["+th+"];",
-                "        size_t base="+n+"/"+th+",rem="+n+"%"+th+",offset=0;",
-                "        for(size_t j=0;j<"+th+";++j) {",map?"            size_t end=(j+1)*base+((j+1)<rem?(j+1):rem);":"            jobs[j].len=base+(j<rem);"});
+            append(code,{"    size_t active="+n+"/AV_MIN_WORKER_ROWS;","    if(active>"+th+"u) active="+th+"u;","    if (active >= "+num(adaptive_workers(k,reds,map)?std::min(threads,4u):threads)+"u) {","        "+job+" jobs["+th+"];",
+                "        size_t base="+n+"/active,rem="+n+"%active,offset=0;",
+                "        for(size_t j=0;j<active;++j) {",map?"            size_t end=(j+1)*base+((j+1)<rem?(j+1):rem);":"            jobs[j].len=base+(j<rem);"});
             if(map)append(code,{"#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))",
                                 "            const size_t cache_line_bytes=128u;",
                                 "#else","            const size_t cache_line_bytes=64u;","#endif",
-                                "            if(j+1<"+th+"u){size_t line=cache_line_bytes/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
+                                "            if(j+1<active){size_t line=cache_line_bytes/sizeof(*out);size_t bias=((uintptr_t)out/sizeof(*out))&(line-1);end-=(bias+end)&(line-1);}",
                                 "            jobs[j].len=end-offset;"});
             populate("jobs[j]",true,"            ");
             append(code,{"            offset+=jobs[j].len;","        }",
                 "#if defined(__APPLE__)",
-                "        dispatch_apply_f("+th+", dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), jobs, "+worker+"_apple);",
+                "        dispatch_apply_f(active, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), jobs, "+worker+"_apple);",
                 "#elif defined(_WIN32)",
                 "        PTP_WORK work["+th+"]={NULL};",
-                "        for(size_t j=1;j<"+th+";++j) {",
+                "        for(size_t j=1;j<active;++j) {",
                 "            work[j]=CreateThreadpoolWork("+worker+"_win,&jobs[j],NULL);",
                 "            if(work[j]) SubmitThreadpoolWork(work[j]); else "+worker+"(&jobs[j]);",
                 "        }","        "+worker+"(&jobs[0]);",
-                "        for(size_t j=1;j<"+th+";++j) if(work[j]) { WaitForThreadpoolWorkCallbacks(work[j],FALSE); CloseThreadpoolWork(work[j]); }",
+                "        for(size_t j=1;j<active;++j) if(work[j]) { WaitForThreadpoolWorkCallbacks(work[j],FALSE); CloseThreadpoolWork(work[j]); }",
                 "#else",
-                "#if defined(__linux__)","        if(!av_pool_run("+worker+",jobs,sizeof("+job+"))) {","#endif",
+                "#if defined(__linux__)","        if(!av_pool_run("+worker+",jobs,sizeof("+job+"),active)) {","#endif",
                 "        av_thread tids["+th+"];","        bool started["+th+"]={false};",
-                "        for(size_t j=1;j<"+th+";++j) {",
+                "        for(size_t j=1;j<active;++j) {",
                 "            if(pthread_create(&tids[j],NULL,"+worker+",&jobs[j])==0) started[j]=true; else "+worker+"(&jobs[j]);",
                 "        }","        "+worker+"(&jobs[0]);",
-                "        for(size_t j=0;j<"+th+";++j) {",
+                "        for(size_t j=0;j<active;++j) {",
                 "            if(started[j] && pthread_join(tids[j],NULL)!=0) abort();"});
             append(code,{"        }","#if defined(__linux__)","        }","#endif","#endif"});
             if(!map){
-                code.push_back("        for(size_t j=0;j<"+th+";++j) {");
+                code.push_back("        for(size_t j=0;j<active;++j) {");
                 for(auto& [id,r]:reds)code.push_back("            "+r+" += jobs[j]."+r+";");
                 append(code,{"        }","    } else {"});
             }else append(code,{"        return AV_OK;","    }"});
@@ -219,7 +235,7 @@ inline std::pair<S,S> generate_kernels(const std::vector<Kernel>& kernels,unsign
 inline S attach(General& g,const std::vector<Kernel>& kernels){Lines wrappers;for(auto& k:kernels){
     require(!reserved(k.name)&&!g.externs.count(k.name),"conflicting kernel name "+k.name);Lines params,decl,call,checks;size_t first=k.args.size();for(size_t i=0;i<k.args.size();i++){auto& p=k.args[i];require(!(p.vec&&p.ty=="bool"),"bool arrays not supported in general program kernel calls");S ty=p.ty+(p.vec?"s":""),a="a"+num(i);params.push_back(ty);decl.push_back(types.at(ty)+" "+a);if(p.vec){append(call,{a+".data",a+".len"});if(first==k.args.size())first=i;else checks.push_back("if ("+a+".len!=a"+num(first)+".len) av_fail(\"kernel argument mismatch\");");}else call.push_back(a);}
     S result=k.result,name="avw_"+k.name,init;
-    if(mapresult(k)){require(result!="bool","bool array result not supported in general programs");result+="s";init=join(checks," ")+" "+types.at(result)+" result=av_array_"+k.result+"(a"+num(first)+".len);";append(call,{"result.data","result.len"});}
+    if(mapresult(k)){require(result!="bool","bool array result not supported in general programs");result+="s";init=join(checks," ")+" "+types.at(result)+" result=av_array_"+k.result+"_overwrite(a"+num(first)+".len);";append(call,{"result.data","result.len"});}
     else{init=types.at(result)+" result;";call.push_back("&result");}
     g.externs[k.name]={params,result,name};wrappers.push_back("static "+types.at(result)+" "+name+"("+(decl.empty()?"void":join(decl,", "))+") { "+init+" if (av_"+k.name+"("+join(call,", ")+") != 0) av_fail(\"kernel argument mismatch\"); return result; }");
 }return join(wrappers,"\n");}

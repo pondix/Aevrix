@@ -56,6 +56,21 @@ Choose the C or LLVM optimization level (0–3; default 3), compile independent 
 
 The numeric runtime includes typed in-place floating-point sorting and binary-search insertion bounds for sorted unsigned arrays. Persistent PostgreSQL, MySQL and MariaDB sessions include explicit transactions and up to four bound text parameters; see [native SQL](docs/VALUE-TYPES-AND-SQL.md#persistent-native-sql).
 
+## Adaptive native computation
+
+Workers are now a maximum, not an all-or-nothing reservation. A higher `--threads` cap can use a smaller worker set for medium-sized maps, relaxed f64 and compound integer reductions; inexpensive integer reductions keep their existing full-cap threshold. The LLVM backend automatically separates independent scalar multiply-accumulate chains on ARM64; `--llvm-unroll` permits explicit tuning. Fresh managed array map results and clones avoid redundant initialization while public array constructors remain zero-filled.
+
+Reproduce a matched comparison with a preserved old compiler:
+
+```sh
+python3 bench/run.py --backend llvm --workers 8 --rows 1200000 --rounds 21 \
+  --before-compiler /path/to/old/aevc --before-backend llvm --json build/paired-workers.json
+python3 bench/compare_allocations.py --before /path/to/old/aevc --after bin/aevc \
+  --json build/paired-allocations.json
+```
+
+See the [LLVM backend guide](docs/LLVM-BACKEND.md) for precise guarantees and tuning limitations.
+
 ## Distributed native workers
 
 `aevc cluster build` generates a standalone integer compute worker; `aevc cluster run` partitions array jobs across local processes or authenticated SSH workers. See [distributed compute](docs/DISTRIBUTED-COMPUTE.md) for a complete example and multi-server deployment.

@@ -30,6 +30,8 @@ jobs:
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -41,7 +43,18 @@ jobs:
           test "$(./aevc --host)" = "${{ matrix.host }}"
           sh smoke.sh
           python examples/check_examples.py
-          python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --report build/qualification.json
+          if [ "${{ matrix.target }}" = darwin-arm64 ] && git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            OLD=$(mktemp -d)
+            trap 'rm -rf "$OLD"' EXIT
+            git archive HEAD^ | tar -xf - -C "$OLD"
+            (cd "$OLD" && sh install.sh)
+            python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --before-compiler "$OLD/bin/aevc" --benchmark-rounds 21 --report build/qualification.json
+            python bench/compare_allocations.py --before "$OLD/bin/aevc" --after bin/aevc --json build/qualification-allocations.json
+            python bench/run.py --backend llvm --portable --rows 400000 --workers 8 --rounds 21 --before-compiler "$OLD/bin/aevc" --before-backend llvm --quiet --json build/qualification-adaptive-workers.json
+            python -c 'import json; d=json.load(open("build/qualification-adaptive-workers.json")); print("Paired adaptive worker results:", {k: v["matched_previous"] for k,v in d["results"].items()})'
+          else
+            python qualify.py ${{ matrix.benchmark }} --benchmark-backend llvm --report build/qualification.json
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:

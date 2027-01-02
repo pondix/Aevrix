@@ -1,5 +1,12 @@
 # Aevrix change log
 
+## Adaptive compute and allocation improvements
+
+- Treat runtime worker counts as caps: preserve the prior conservative dispatch floor for 1–4 workers while allowing higher caps to use fewer workers on medium-size maps, relaxed f64 and compound integer reductions; inexpensive unsigned reductions keep the full-cap threshold. The Linux pool grows on demand, skips inactive workers and retains synchronous lifetime guarantees.
+- Lower eligible ARM64 scalar integer multiply reductions to independent accumulators with exact modulo arithmetic and scalar tails. Expert `--llvm-unroll auto|1|2|4|8` control works on all direct-LLVM hosts; strict floating-point order and lazy payloads are unchanged.
+- Avoid redundant zeroing of fresh, completely overwritten managed numeric buffers for array literals, clones, slices and compiled map results. Ordinary array constructors and custom allocator initialization retain their existing contract.
+- Add paired allocation measurements, configurable matched benchmark worker caps, adaptive worker and overwrite regressions, and sanitizer coverage of growing/shrinking worker batches. Apple Silicon CI builds the preceding native compiler for same-run paired measurements.
+
 ## Build, numeric runtime and SQL improvements
 
 - Select native C/LLVM optimization levels, opt into parallel translation-unit builds, and profile compilation stages without altering application stdout.

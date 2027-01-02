@@ -4,7 +4,7 @@
 #if defined(__linux__)
 #include <unistd.h>
 #include <sys/types.h>
-#define BENCH_POOL_SIZE 4u
+#define BENCH_POOL_SIZE BENCH_WORKERS
 typedef struct {
     pthread_mutex_t gate,lock;
     pthread_cond_t ready,done;
@@ -93,7 +93,7 @@ static void bench_dispatch_worker(void *raw,size_t index){
 }
 static bool bench_pool_run(void *(*fn)(void *),void *jobs,size_t stride){
     bench_dispatch context={fn,jobs,stride};
-    dispatch_apply_f(4,dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0),&context,bench_dispatch_worker);
+    dispatch_apply_f(BENCH_WORKERS,dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0),&context,bench_dispatch_worker);
     return true;
 }
 #elif defined(_WIN32)
@@ -102,12 +102,12 @@ static VOID CALLBACK bench_reuse_win(PTP_CALLBACK_INSTANCE instance, PVOID raw, 
     (void)instance;(void)work;bench_winjob *p=raw;p->fn(p->job);
 }
 static bool bench_pool_run(void *(*fn)(void *),void *jobs,size_t stride){
-    bench_winjob batch[4];PTP_WORK work[4]={NULL};
-    for(size_t j=0;j<4;j++)batch[j]=(bench_winjob){fn,(unsigned char*)jobs+j*stride};
-    for(size_t j=1;j<4;j++){work[j]=CreateThreadpoolWork(bench_reuse_win,&batch[j],NULL);
+    bench_winjob batch[BENCH_WORKERS];PTP_WORK work[BENCH_WORKERS]={NULL};
+    for(size_t j=0;j<BENCH_WORKERS;j++)batch[j]=(bench_winjob){fn,(unsigned char*)jobs+j*stride};
+    for(size_t j=1;j<BENCH_WORKERS;j++){work[j]=CreateThreadpoolWork(bench_reuse_win,&batch[j],NULL);
         if(work[j])SubmitThreadpoolWork(work[j]);else fn(batch[j].job);}
     fn(batch[0].job);
-    for(size_t j=1;j<4;j++)if(work[j]){WaitForThreadpoolWorkCallbacks(work[j],FALSE);CloseThreadpoolWork(work[j]);}
+    for(size_t j=1;j<BENCH_WORKERS;j++)if(work[j]){WaitForThreadpoolWorkCallbacks(work[j],FALSE);CloseThreadpoolWork(work[j]);}
     return true;
 }
 #elif !defined(__linux__)

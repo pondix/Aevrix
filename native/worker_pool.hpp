@@ -16,8 +16,9 @@ typedef struct {
     pthread_t thread[AV_POOL_SIZE];
     size_t index[AV_POOL_SIZE];
     bool started[AV_POOL_SIZE];
-    bool initialized,stop;
-    unsigned remaining,available;
+    bool stop;
+    unsigned remaining;
+    size_t active;
     uint64_t epoch;
     void *(*worker)(void *);
     unsigned char *jobs;
@@ -38,6 +39,7 @@ static void *av_pool_thread(void *arg){
             pthread_cond_wait(&av_pool.ready,&av_pool.lock);
         if(av_pool.stop)break;
         seen=av_pool.epoch;
+        if(index>=av_pool.active)continue;
         void *(*worker)(void *)=av_pool.worker;
         void *job=av_pool.jobs+index*av_pool.stride;
         pthread_mutex_unlock(&av_pool.lock);
@@ -50,30 +52,29 @@ static void *av_pool_thread(void *arg){
 }
 // Gate is never held while another call needs it to finish. A busy pool
 // returns false so a concurrent caller can use the regular synchronous path.
-static bool av_pool_run(void *(*worker)(void *),void *jobs,size_t stride){
-    if(getpid()!=av_pool.pid||pthread_mutex_trylock(&av_pool.gate)!=0)return false;
+static bool av_pool_run(void *(*worker)(void *),void *jobs,size_t stride,size_t active){
+    if(active<2||active>AV_POOL_SIZE||getpid()!=av_pool.pid||pthread_mutex_trylock(&av_pool.gate)!=0)return false;
     pthread_mutex_lock(&av_pool.lock);
-    if(!av_pool.initialized){
-        av_pool.initialized=true;
-        for(size_t j=1;j<AV_POOL_SIZE;j++){
+    // Grow on demand; idle workers outside this batch never touch its jobs.
+    av_pool.remaining=0;
+    for(size_t j=1;j<active;j++){
+        if(!av_pool.started[j]){
             av_pool.index[j]=j;
-            if(pthread_create(&av_pool.thread[j],NULL,av_pool_thread,&av_pool.index[j])==0){
+            if(pthread_create(&av_pool.thread[j],NULL,av_pool_thread,&av_pool.index[j])==0)
                 av_pool.started[j]=true;
-                av_pool.available++;
-            }
         }
+        if(av_pool.started[j])av_pool.remaining++;
     }
-    av_pool.worker=worker;av_pool.jobs=jobs;av_pool.stride=stride;
-    av_pool.remaining=av_pool.available;
+    av_pool.worker=worker;av_pool.jobs=jobs;av_pool.stride=stride;av_pool.active=active;
     av_pool.epoch++;
     pthread_cond_broadcast(&av_pool.ready);
     pthread_mutex_unlock(&av_pool.lock);
-    for(size_t j=0;j<AV_POOL_SIZE;j++)if(!av_pool.started[j])
+    for(size_t j=0;j<active;j++)if(!av_pool.started[j])
         worker((unsigned char *)jobs+j*stride);
     pthread_mutex_lock(&av_pool.lock);
     while(av_pool.remaining)pthread_cond_wait(&av_pool.done,&av_pool.lock);
     // Do not retain the caller's stack address after completing the batch.
-    av_pool.jobs=NULL;av_pool.worker=NULL;
+    av_pool.jobs=NULL;av_pool.worker=NULL;av_pool.active=0;
     pthread_mutex_unlock(&av_pool.lock);
     pthread_mutex_unlock(&av_pool.gate);
     return true;

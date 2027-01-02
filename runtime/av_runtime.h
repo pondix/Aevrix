@@ -218,6 +218,9 @@ const char *av_read_file(const char *p);
 void av_write_file(const char *p, const char *data);
 av_u64s av_array_u64(uint64_t n);
 av_f64s av_array_f64(uint64_t n);
+/* Internal: fill every element before publishing; not a language builtin. */
+av_u64s av_array_u64_overwrite(uint64_t n);
+av_f64s av_array_f64_overwrite(uint64_t n);
 static inline uint64_t av_get_u64(av_u64s a,uint64_t i) { if(i>=a.len) av_fail("array index out of bounds"); return a.data[i]; }
 static inline double av_get_f64(av_f64s a,uint64_t i) { if(i>=a.len) av_fail("array index out of bounds"); return a.data[i]; }
 static inline void av_set_u64(av_u64s a,uint64_t i,uint64_t v) { if(i>=a.len) av_fail("array index out of bounds"); a.data[i]=v; }

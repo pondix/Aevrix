@@ -49,6 +49,13 @@ fn main() -> void {
         if (i == 42) { continue; }
         if (length(s) == 0) { print("unexpected"); }
     }
+    // Exercise reuse of the bounded pool across growing and shrinking batches.
+    for n in [262149,1048581,1572867,1048583,262149] {
+        let a=array_u64(n)
+        fill_u64(a,700)
+        let mapped=mix(a,a)
+        assert(len(mapped)==n && sum(mapped)==0)
+    }
     if (true) {
         let db = sqlite_open(":memory:");
         let create = sqlite_exec0(db, "CREATE TABLE t(v TEXT)");

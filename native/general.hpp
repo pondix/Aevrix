@@ -248,7 +248,7 @@ struct General : ParserBase{
             if(t().v=="]")fail("empty array literal needs array_u64(0) or array_f64(0)");
             std::vector<Expr> elements;S ty;
             while(true){auto e=expr();if(ty.empty())ty=e.ty;require(is(ty,{"u64","f64"})&&e.ty==ty,location(t())+"array literal elements must have one numeric type");elements.push_back(std::move(e));if(accept("]"))break;expect(",");if(accept("]"))break;}
-            a=temp(ty+"s","av_array_"+ty+"(UINT64_C("+num(elements.size())+"))");
+            a=temp(ty+"s","av_array_"+ty+"_overwrite(UINT64_C("+num(elements.size())+"))");
             for(size_t n=0;n<elements.size();++n){auto& e=elements[n];append(a.pre,e.pre);a.pre.push_back("av_set_"+ty+"("+a.cn+", UINT64_C("+num(n)+"), "+e.cn+");");append(a.pre,release(e.owned));}
             require(a.pre.size()<MAX_TOKENS,"array literal exceeds statement limit");
         }

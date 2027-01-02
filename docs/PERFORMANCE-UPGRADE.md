@@ -18,7 +18,9 @@ improves ordinary general-purpose code, not just data-parallel kernels.
 - Integer sorting uses allocation-free introsort with median-of-three Hoare
   partitioning, insertion sort for short spans, smaller-side recursion and
   heapsort fallback. It retains ascending u64 order and worst-case O(n log n)
-  time. Floating-point sorting is unchanged.
+  time. Finite floating-point sorting uses the corresponding typed introsort.
+
+- Fully overwritten managed array literals, clones, slices and map outputs skip duplicate zero initialization in the default allocator; allocation metadata, budget and reference counts are unchanged. Public constructors and custom allocator zeroing retain their existing behavior.
 
 ## Measure on your own machine
 

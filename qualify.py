@@ -80,6 +80,8 @@ def main():
     p.add_argument('--before-compiler',type=Path,help='trusted previous native compiler for same-round comparison')
     p.add_argument('--before-backend',choices=['c','llvm'],default='llvm',help='backend of previous compiler (default llvm)')
     p.add_argument('--llvm-vector-width',choices=['auto','1','2','4','8'],default='auto',help='direct LLVM benchmark lane policy')
+    p.add_argument('--llvm-unroll',choices=['auto','1','2','4','8'],default='auto',help='direct LLVM scalar reduction policy')
+    p.add_argument('--benchmark-workers',type=int,default=4,help='benchmark worker cap (2..32)')
     p.add_argument('--skip-sanitizers',action='store_true');p.add_argument('--leak-check',action='store_true',default=None,help='require LeakSanitizer');p.add_argument('--skip-leak-check',dest='leak_check',action='store_false',help='explicitly omit leak detection')
     p.add_argument('--production',action='store_true',help='also assess readiness for official release packaging (all native targets, live integrations and review)')
     p.add_argument('--verbose',action='store_true',help='print full test logs')
@@ -94,7 +96,8 @@ def main():
         args.before_compiler=args.before_compiler.resolve()
         if not args.before_compiler.is_file():p.error('--before-compiler must name an existing native compiler executable')
         if not (args.benchmark or args.portable_benchmark):p.error('--before-compiler requires benchmarks')
-    if args.llvm_vector_width!='auto' and args.benchmark_backend!='llvm':p.error('--llvm-vector-width requires LLVM benchmarks')
+    if (args.llvm_vector_width!='auto' or args.llvm_unroll!='auto') and args.benchmark_backend!='llvm':p.error('LLVM tuning options require LLVM benchmarks')
+    if not 2<=args.benchmark_workers<=32:p.error('--benchmark-workers must be 2..32')
     args.report=args.report.resolve();args.report.parent.mkdir(parents=True,exist_ok=True)
     identity=digest()
     evidence={'version':'1.0.0','source_sha256':identity,'platform':platform_id(),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'core':'not_run','documentation':'not_run','sanitizers':{'address_undefined':'not_run','leak':'not_run'},'benchmarks':'not_run'}
@@ -130,7 +133,7 @@ def main():
         with tempfile.TemporaryDirectory() as d:
             directory=Path(d)
             exe=directory/('sanitize.exe' if sys.platform=='win32' else 'sanitize')
-            build=run([*compiler,'build','tests/sanitize.aev','-o',str(exe),'--sanitize','--kernels','examples/maps.aev'],timeout=120)
+            build=run([*compiler,'build','tests/sanitize.aev','-o',str(exe),'--sanitize','--kernels','examples/maps.aev','--threads','6'],timeout=120)
             sanlog=build.stdout+build.stderr
             if build.returncode==0:
                 env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0:abort_on_error=1','UBSAN_OPTIONS':'halt_on_error=1'}
@@ -160,15 +163,17 @@ def main():
     if args.benchmark or args.portable_benchmark:
         print('Running six C-comparison benchmark workloads…',flush=True)
         flags=['--portable'] if args.portable_benchmark else []
-        if args.benchmark_backend=='llvm':flags+=['--llvm-vector-width',args.llvm_vector_width]
+        if args.benchmark_backend=='llvm':flags+=['--llvm-vector-width',args.llvm_vector_width,'--llvm-unroll',args.llvm_unroll]
         if args.before_compiler:flags+=['--before-compiler',str(args.before_compiler),'--before-backend',args.before_backend]
-        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds',str(args.benchmark_rounds),'--backend',args.benchmark_backend,'--quiet','--json',str(args.report.parent/'qualification-benchmarks.json')]+flags,env=validated_env,timeout=900,live=True)
+        m=run([sys.executable,'bench/run.py','--rows',str(args.rows),'--rounds',str(args.benchmark_rounds),'--workers',str(args.benchmark_workers),'--backend',args.benchmark_backend,'--quiet','--json',str(args.report.parent/'qualification-benchmarks.json')]+flags,env=validated_env,timeout=900,live=True)
         (args.report.parent/'qualification-benchmarks.log').write_text(m.stdout+m.stderr)
         evidence['benchmarks']='passed' if m.returncode==0 else 'failed';evidence['benchmark_backend']=args.benchmark_backend
         if m.returncode==0:
             report=json.loads((args.report.parent/'qualification-benchmarks.json').read_text())
             evidence['performance']={}
             evidence['benchmark_rounds']=report['rounds']
+            evidence['benchmark_workers']=report['worker_limit']
+            if args.benchmark_backend=='llvm':evidence['benchmark_llvm_unroll']=report['llvm_unroll']
             if args.before_compiler:
                 evidence['previous_compiler_sha256']=report['previous_compiler_sha256']
                 evidence['previous_backend']=report['previous_backend']

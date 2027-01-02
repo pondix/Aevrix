@@ -57,6 +57,12 @@ typedef HANDLE bench_thread;
 #include <pthread.h>
 typedef pthread_t bench_thread;
 #endif
+#ifndef BENCH_WORKERS
+#define BENCH_WORKERS 4
+#endif
+#if BENCH_WORKERS < 2 || BENCH_WORKERS > 32
+#error BENCH_WORKERS must be 2..32
+#endif
 #include "reused_workers.h"
 typedef struct {const uint64_t *a,*b,*r;size_t n;uint64_t wanted,result;} rev_job;
 static void *rev_worker(void *arg) {
@@ -75,13 +81,13 @@ int c_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,const ui
     if(nb&&!b) return 1;
     if(nr!=na) return 2;
     if(nr&&!r) return 1;
-    bench_thread tids[4];bool started[4]={false};rev_job jobs[4];
-    size_t base=na/4,rem=na%4,offset=0;
-    for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(rev_job){a+offset,b+offset,r+offset,len,wanted,0};offset+=len;}
+    bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};rev_job jobs[BENCH_WORKERS];
+    size_t base=na/BENCH_WORKERS,rem=na%BENCH_WORKERS,offset=0;
+    for(size_t j=0;j<BENCH_WORKERS;j++){size_t len=base+(j<rem);jobs[j]=(rev_job){a+offset,b+offset,r+offset,len,wanted,0};offset+=len;}
 #ifdef AEVRIX_BENCH_REUSE
-    if(bench_pool_run(rev_worker,jobs,sizeof(rev_job))){uint64_t total=0;for(size_t j=0;j<4;j++)total+=jobs[j].result;*out=total;return 0;}
+    if(bench_pool_run(rev_worker,jobs,sizeof(rev_job))){uint64_t total=0;for(size_t j=0;j<BENCH_WORKERS;j++)total+=jobs[j].result;*out=total;return 0;}
 #endif
-    for(size_t j=1;j<4;j++){
+    for(size_t j=1;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,rev_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else rev_worker(&jobs[j]);
 #else
@@ -89,7 +95,7 @@ int c_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,const ui
 #endif
     }
     rev_worker(&jobs[0]);uint64_t total=0;
-    for(size_t j=0;j<4;j++){
+    for(size_t j=0;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         if(started[j]){if(WaitForSingleObject(tids[j],INFINITE)!=WAIT_OBJECT_0)abort();CloseHandle(tids[j]);}
 #else
@@ -111,13 +117,13 @@ static DWORD WINAPI mom_win(LPVOID v){mom_worker(v);return 0;}
 int c_moments_parallel4(const uint64_t *a,size_t n,uint64_t *out) {
     if(n<1048576)return c_moments_fused(a,n,out);
     if(!out||(n&&!a))return 1;
-    bench_thread tids[4];bool started[4]={false};mom_job jobs[4];
-    size_t base=n/4,rem=n%4,offset=0;
-    for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(mom_job){a+offset,len,0,0};offset+=len;}
+    bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};mom_job jobs[BENCH_WORKERS];
+    size_t base=n/BENCH_WORKERS,rem=n%BENCH_WORKERS,offset=0;
+    for(size_t j=0;j<BENCH_WORKERS;j++){size_t len=base+(j<rem);jobs[j]=(mom_job){a+offset,len,0,0};offset+=len;}
 #ifdef AEVRIX_BENCH_REUSE
-    if(bench_pool_run(mom_worker,jobs,sizeof(mom_job))){uint64_t s=0,q=0;for(size_t j=0;j<4;j++){s+=jobs[j].s;q+=jobs[j].q;}*out=s+q;return 0;}
+    if(bench_pool_run(mom_worker,jobs,sizeof(mom_job))){uint64_t s=0,q=0;for(size_t j=0;j<BENCH_WORKERS;j++){s+=jobs[j].s;q+=jobs[j].q;}*out=s+q;return 0;}
 #endif
-    for(size_t j=1;j<4;j++){
+    for(size_t j=1;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,mom_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else mom_worker(&jobs[j]);
 #else
@@ -125,7 +131,7 @@ int c_moments_parallel4(const uint64_t *a,size_t n,uint64_t *out) {
 #endif
     }
     mom_worker(&jobs[0]);uint64_t s=0,q=0;
-    for(size_t j=0;j<4;j++){
+    for(size_t j=0;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         if(started[j]){if(WaitForSingleObject(tids[j],INFINITE)!=WAIT_OBJECT_0)abort();CloseHandle(tids[j]);}
 #else
@@ -152,13 +158,13 @@ static DWORD WINAPI mix_win(LPVOID v){mix_worker(v);return 0;}
 int c_mix_parallel4(const uint64_t *a,size_t n,uint64_t *out){
     if(n<1048576)return c_mix(a,n,out);
     if(!out||(n&&!a))return 1;
-    bench_thread tids[4];bool started[4]={false};mix_job jobs[4];
-    size_t base=n/4,rem=n%4,offset=0;
-    for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(mix_job){a+offset,len,0};offset+=len;}
+    bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};mix_job jobs[BENCH_WORKERS];
+    size_t base=n/BENCH_WORKERS,rem=n%BENCH_WORKERS,offset=0;
+    for(size_t j=0;j<BENCH_WORKERS;j++){size_t len=base+(j<rem);jobs[j]=(mix_job){a+offset,len,0};offset+=len;}
 #ifdef AEVRIX_BENCH_REUSE
-    if(bench_pool_run(mix_worker,jobs,sizeof(mix_job))){uint64_t total=0;for(size_t j=0;j<4;j++)total+=jobs[j].s;*out=total;return 0;}
+    if(bench_pool_run(mix_worker,jobs,sizeof(mix_job))){uint64_t total=0;for(size_t j=0;j<BENCH_WORKERS;j++)total+=jobs[j].s;*out=total;return 0;}
 #endif
-    for(size_t j=1;j<4;j++){
+    for(size_t j=1;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,mix_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else mix_worker(&jobs[j]);
 #else
@@ -166,7 +172,7 @@ int c_mix_parallel4(const uint64_t *a,size_t n,uint64_t *out){
 #endif
     }
     mix_worker(&jobs[0]);uint64_t total=0;
-    for(size_t j=0;j<4;j++){
+    for(size_t j=0;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         if(started[j]){if(WaitForSingleObject(tids[j],INFINITE)!=WAIT_OBJECT_0)abort();CloseHandle(tids[j]);}
 #else
@@ -190,13 +196,13 @@ static DWORD WINAPI dot_win(LPVOID v){dot_worker(v);return 0;}
 int c_dot_parallel4(const double *a,size_t na,const double *b,size_t nb,double *out) {
     if(na<1048576)return c_dot(a,na,b,nb,out);
     if(!out||(na&&!a))return 1;if(na!=nb)return 2;if(nb&&!b)return 1;
-    bench_thread tids[4];bool started[4]={false};dot_job jobs[4];
-    size_t base=na/4,rem=na%4,offset=0;
-    for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(dot_job){a+offset,b+offset,len,0};offset+=len;}
+    bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};dot_job jobs[BENCH_WORKERS];
+    size_t base=na/BENCH_WORKERS,rem=na%BENCH_WORKERS,offset=0;
+    for(size_t j=0;j<BENCH_WORKERS;j++){size_t len=base+(j<rem);jobs[j]=(dot_job){a+offset,b+offset,len,0};offset+=len;}
 #ifdef AEVRIX_BENCH_REUSE
-    if(bench_pool_run(dot_worker,jobs,sizeof(dot_job))){double total=0;for(size_t j=0;j<4;j++)total+=jobs[j].sum;*out=total;return 0;}
+    if(bench_pool_run(dot_worker,jobs,sizeof(dot_job))){double total=0;for(size_t j=0;j<BENCH_WORKERS;j++)total+=jobs[j].sum;*out=total;return 0;}
 #endif
-    for(size_t j=1;j<4;j++){
+    for(size_t j=1;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,dot_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else dot_worker(&jobs[j]);
 #else
@@ -204,7 +210,7 @@ int c_dot_parallel4(const double *a,size_t na,const double *b,size_t nb,double *
 #endif
     }
     dot_worker(&jobs[0]);double s=0;
-    for(size_t j=0;j<4;j++){
+    for(size_t j=0;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         if(started[j]){if(WaitForSingleObject(tids[j],INFINITE)!=WAIT_OBJECT_0)abort();CloseHandle(tids[j]);}
 #else
@@ -240,13 +246,13 @@ static DWORD WINAPI map_win(LPVOID v){map_worker(v);return 0;}
 int c_map_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,uint64_t *out,size_t nout){
     if(na<1048576)return c_map(a,na,b,nb,out,nout);
     if(!a||!b||!out)return 1;if(na!=nb||na!=nout)return 2;
-    bench_thread tids[4];bool started[4]={false};map_job jobs[4];
-    size_t base=na/4,rem=na%4,offset=0;
-    for(size_t j=0;j<4;j++){size_t len=base+(j<rem);jobs[j]=(map_job){a+offset,b+offset,out+offset,len};offset+=len;}
+    bench_thread tids[BENCH_WORKERS];bool started[BENCH_WORKERS]={false};map_job jobs[BENCH_WORKERS];
+    size_t base=na/BENCH_WORKERS,rem=na%BENCH_WORKERS,offset=0;
+    for(size_t j=0;j<BENCH_WORKERS;j++){size_t len=base+(j<rem);jobs[j]=(map_job){a+offset,b+offset,out+offset,len};offset+=len;}
 #ifdef AEVRIX_BENCH_REUSE
     if(bench_pool_run(map_worker,jobs,sizeof(map_job))){return 0;}
 #endif
-    for(size_t j=1;j<4;j++){
+    for(size_t j=1;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         tids[j]=CreateThread(NULL,0,map_win,&jobs[j],0,NULL);if(tids[j])started[j]=true;else map_worker(&jobs[j]);
 #else
@@ -254,7 +260,7 @@ int c_map_parallel4(const uint64_t *a,size_t na,const uint64_t *b,size_t nb,uint
 #endif
     }
     map_worker(&jobs[0]);
-    for(size_t j=1;j<4;j++){
+    for(size_t j=1;j<BENCH_WORKERS;j++){
 #ifdef _WIN32
         if(started[j]){if(WaitForSingleObject(tids[j],INFINITE)!=WAIT_OBJECT_0)abort();CloseHandle(tids[j]);}
 #else

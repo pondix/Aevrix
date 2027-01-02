@@ -4,13 +4,13 @@
 
 This is a source release candidate. Native qualification and formal release promotion are separate.
 
-The preceding source revision [335ddc8](https://github.com/pondix/Aevrix/commit/335ddc8f6d4e7397aaca20791dca4ce1cee15999) passed all eleven executed jobs of [qualification run #14](https://github.com/pondix/Aevrix/actions/runs/53254992618). These included:
+The preceding source revision [88c1cd5](https://github.com/pondix/Aevrix/commit/88c1cd5acc5e024ccc05fc30a0acf80453946dbc) passed all eleven executed jobs of [qualification run #16](https://github.com/pondix/Aevrix/actions/runs/53257118549). These included:
 
-- Native Linux x86-64 and ARM64, macOS Intel and Apple Silicon, Windows x86-64 and ARM64; 212 regression tests with zero skipped on each target, tutorial checks and LLVM benchmark checks.
+- Native Linux x86-64 and ARM64, macOS Intel and Apple Silicon, Windows x86-64 and ARM64; 220 regression tests with zero skipped on each target, tutorial checks and LLVM benchmark checks.
 - Live PostgreSQL, MySQL, MariaDB, SQL Server/ODBC, Oracle, ClickHouse, MongoDB and Redis connector jobs, and Docker/AI checks.
 - Address/undefined behavior and leak sanitizer checks on Linux x86-64. Windows native qualification deliberately skips sanitizer checks.
 
-Those results apply to the preceding commit, not automatically to subsequent changes. Check the [current source's workflow runs](https://github.com/pondix/Aevrix/actions) for fresh qualification evidence. The promotion job did not run in #14; a green native qualification is not formal GA approval.
+Those results apply to the preceding commit, not automatically to subsequent changes. Check the [current source's workflow runs](https://github.com/pondix/Aevrix/actions) for fresh qualification evidence. The promotion job did not run in #16; a green native qualification is not formal GA approval.
 
 ## Current implementation
 

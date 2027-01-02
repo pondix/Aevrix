@@ -24,10 +24,11 @@ The `aevc` command is the single entry point. The Windows wrapper `aevc.cmd` tak
 | Option               | Meaning                                                                                                                                                                                           |
 |----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `--kernels FILE.aev` | Attach a kernel module to a general program. Repeat for multiple modules.                                                                                                                         |
-| `--threads N`        | 1–32 workers for sufficiently large elementwise maps, unsigned-integer reductions and explicitly relaxed f64 reductions. Default: 1. Smaller kernels and strict f64 reductions remain sequential. |
+| `--threads N`        | Maximum 1–32 workers for sufficiently large maps, unsigned reductions and relaxed f64 reductions. Higher caps adapt active worker count to input length. Default: 1. Smaller kernels and strict f64 reductions remain sequential. |
 | `--release`          | Host CPU optimization and up to four workers unless overridden. Does not relax math or bounds checks.                                                                                             |
 | `--native`           | Tune for build-host CPU; resulting program may require the same instruction set.                                                                                                                  |
 | `--fast-math`        | Opt in to potentially non-IEEE-preserving floating-point transformations, including multicore f64 reductions if threads are enabled. C runtime finite-value safety checks remain enabled.                                                     |
+| `--llvm-unroll auto/1/2/4/8` | Select independent scalar accumulators for eligible integer reductions under the LLVM backend. Auto tunes ARM64; 1 disables manual unrolling. Cannot combine manual unrolling with explicit packed vector widths above 1. |
 | `--opt-level 0..3` | Select C/LLVM optimization; default 3. Level 0 is useful for quick development builds. Explicit levels cannot be combined with sanitizer builds (which use level 1). |
 | `--build-jobs 1..16` | Parallel compilation of independent C translation units in general programs, including hybrid builds. Default 1; kernel-only single-unit builds are unchanged. Independent of `--threads`. |
 | `--profile-build` | Print frontend, backend and total compilation wall-clock milliseconds to stderr; program stdout is unchanged. |
@@ -511,7 +512,7 @@ Managed numeric results are freshly allocated and automatically released. The ge
 
     int av_mix(const uint64_t *a, size_t na, const uint64_t *b, size_t nb, uint64_t *out, size_t nout);
 
-All lengths including output must match. Input arrays may alias each other but the output must not overlap any input (even partially); AV_OVERLAP is returned before writing. Zero-length maps accept null pointers and perform no work. All pointers must designate valid allocated ranges and remain alive for the call. A map uses workers only at 262,144 elements per requested worker or larger; this avoids small-workload thread overhead. Use `--threads 1` or benchmark the worker count on your machine.
+All lengths including output must match. Input arrays may alias each other but the output must not overlap any input (even partially); AV_OVERLAP is returned before writing. Zero-length maps accept null pointers and perform no work. All pointers must designate valid allocated ranges and remain alive for the call. The worker count is a maximum: active workers = min(cap, rows / minimum chunk size), using integer division. Maps, relaxed f64 and compound unsigned reductions (at least four reachable vector operations) dispatch at min(cap, 4) active workers or more, and require at least two. Cheaper unsigned reductions require the full cap. Minimum chunk size is 65,536 on macOS/Windows and 262,144 on other platforms. This retains a conservative dispatch floor while allowing higher caps to use smaller batches. Use `--threads 1` or benchmark the worker count on your machine.
 
 ## Data-parallel kernels
 
@@ -533,7 +534,7 @@ Kernels are optional native compute modules for typed arrays. A kernel accepts s
 - `let` introduces a typed lazy expression; `return` supplies a scalar reduction result or an array map result. Scalars broadcast across vectors; reductions cannot broadcast back into vector expressions.
 - `sum(vector)` accumulates numeric values. `count(bool_vector)` counts true elements. `select(mask, yes, no)` selects between matching branch types, with broadcasting.
 - Multiple reductions over equal-size arrays share one traversal. Structurally identical reductions are reused. All vector lengths must match.
-- Unsigned reductions can run in parallel when built with threads \>1 and when input length reaches 262,144 elements per configured worker. Partial sums combine modulo 2⁶⁴. Strict f64 reductions keep sequential order. Explicit `--fast-math` enables reassociation and parallel f64 reductions for large inputs; choose it only when your application accepts numeric tolerance. Shared eager kernel expressions are materialized once per element when beneficial; lazy select branches are not hoisted.
+- Compound unsigned reductions use the adaptive worker policy; cheaper unsigned reductions preserve the full-cap dispatch threshold. Partial sums combine modulo 2⁶⁴. Strict f64 reductions keep sequential order. Explicit `--fast-math` enables reassociation and parallel f64 reductions for large inputs; choose it only when your application accepts numeric tolerance. Shared eager kernel expressions are materialized once per element when beneficial; lazy select branches are not hoisted.
 
 ### Use a kernel from an Aevrix executable
 
